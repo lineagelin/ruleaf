@@ -1,0 +1,17 @@
+#!name = 1点点
+#!desc = 每日 00:00 起 5 分钟内随机执行签到，支持补签、连签奖励核对及订阅、分享积分任务。
+#!author = 基于 TG@ZenMoFiShi 适配 Loon
+#!homepage = https://lineagelin.github.io/ruleaf/#rule/alittletea
+#!icon = https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/alittletea/alittletea.jpg
+#!loon_version = 3.5.1(983)
+
+[Argument]
+autoResign = switch,true,type=boolean,tag=使用已有次数补签
+shareTask = switch,true,type=boolean,tag=分享积分任务
+
+[Script]
+request if ${url} ~= /^https:\/\/crmapi\.alittle-group\.cn\//i then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/alittletea/alittletea.js") with tag="1点点获取登录凭证", timeout=10, requires_body=true
+cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/alittletea/alittletea.js", {${autoResign}, ${shareTask}}) with tag="1点点签到", timeout=600
+
+[MitM]
+hostname = crmapi.alittle-group.cn

@@ -359,7 +359,22 @@
   </div>
 
   <script>
-    const entries = [];
+    const entries = [
+      {
+        id: "alittletea",
+        name: "1点点",
+        terms: "1点点签到 一点点 奶茶 alittleTea+ 补签",
+        summary: "每日 00:00 起 5 分钟内随机执行签到，支持补签、连签奖励核对及订阅、分享积分任务。",
+        version: "3.5.1 (983)",
+        steps: [
+          "导入并启用插件，开启 MitM（仅匹配 `crmapi.alittle-group.cn`）。",
+          "打开微信「1点点 alittleTea+」小程序并进入「我的」页面，收到「Cookie 已获取」通知即完成凭证保存。",
+          "仅支持单账号。补签与分享任务默认开启，可在插件设置中分别关闭。"
+        ],
+        source: "https://github.com/ZenmoFeiShi/Qx/blob/main/alittle_sign.js",
+        author: "基于 TG@ZenMoFiShi 适配 Loon"
+      }
+    ];
 
     const listEl = document.getElementById("list");
     const emptyEl = document.getElementById("empty");

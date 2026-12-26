@@ -17,7 +17,7 @@
 
 这里收录个人修改、适配的 Loon 插件。
 
-⚡**[在线导入](https://lineagelin.github.io/ruleaf/)**
+⚡ [**在线导入**](https://lineagelin.github.io/ruleaf/)
 
 ## 使用方式
 
@@ -28,7 +28,11 @@
 
 ## 插件目录
 
-暂无插件。
+### 签到与自动化
+
+| 项目 | 目录 | 说明 |
+|---|---|---|
+| [1点点](loon/alittletea/README.md) | [`loon/alittletea/`](loon/alittletea/) | 「1点点 alittleTea+」小程序每日签到，支持连签奖励核对、使用已有次数补签、订阅保持与分享积分任务。获取 `openid` 和 `unionid` 后可自动刷新登录凭证。 |
 
 ## 常见问题
 
