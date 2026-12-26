@@ -1,0 +1,55 @@
+<div align="center">
+
+# Ruleaf
+
+**个人适配与维护的自用 Loon 插件合集**
+
+[![Stars](https://img.shields.io/github/stars/lineagelin/ruleaf?style=flat-square)](https://github.com/lineagelin/ruleaf/stargazers)
+[![Forks](https://img.shields.io/github/forks/lineagelin/ruleaf?style=flat-square)](https://github.com/lineagelin/ruleaf/network/members)
+[![Last Commit](https://img.shields.io/github/last-commit/lineagelin/ruleaf?style=flat-square&label=last%20commit)](https://github.com/lineagelin/ruleaf/commits/main)
+[![License](https://img.shields.io/badge/license-Personal%20Use-lightgrey?style=flat-square)](#说明)
+
+[使用方式](#使用方式) · [插件目录](#插件目录) · [常见问题](#常见问题)
+
+</div>
+
+## 简介
+
+这里收录个人修改、适配的 Loon 插件。
+
+⚡**[在线导入](https://lineagelin.github.io/ruleaf/)**
+
+## 使用方式
+
+1. **安装并信任证书**：Loon → 配置 → MitM，生成并安装根证书，随后前往系统「设置 → 通用 → 关于本机 → 证书信任设置」开启完全信任。
+2. **开启核心开关**：确认 Loon 的「插件」「脚本」与「MitM」总开关均处于开启状态。
+3. **导入并配置插件**：在 [在线导入页](https://lineagelin.github.io/ruleaf/) 点击「导入」，或复制 `.plugin` 远程地址在 Loon「配置 → 插件」中手动添加；按需在插件详情页调整开关与参数。
+4. **首次获取凭证**：按插件说明打开目标 App 或小程序。收到「Cookie 已获取」通知后，建议手动运行一次签到任务，确认登录状态有效。
+
+## 插件目录
+
+暂无插件。
+
+## 常见问题
+
+**点击「导入」没有反应或无法跳转？**
+
+微信、Telegram 等内置 WebView 通常会拦截 `loon://` 协议，请使用系统自带的 **Safari** 打开 [在线导入页](https://lineagelin.github.io/ruleaf/)，或复制 `.plugin` 链接到 Loon 手动添加。
+
+**插件导入报错或脚本未触发？**
+
+本仓库插件使用新版 `then script(...)` 语法，请先确认客户端版本为 **Loon ≥ 3.5.1 (983)**；同时检查插件、脚本与 MitM 总开关是否开启，以及 MitM 根证书是否已在系统设置中完成信任。
+
+**签到提示「未获取到 Cookie」？**
+
+请先开启插件、脚本与 MitM，重新打开对应的 App 或微信小程序，进入插件说明指定的页面（如「我的」）触发请求。收到「Cookie 已获取」通知后，再手动运行一次签到任务。
+
+**会上传账号信息吗？**
+
+所有脚本均在设备本地 Loon 环境内执行，登录态仅保存在本机 `$persistentStore` 持久化存储中，只与目标官方接口通信，不会上传至任何第三方。
+
+## 说明
+
+- 仅供个人学习与自用，请勿用于商业用途
+- App 或小程序接口变更可能导致脚本失效，失效时以最新适配版本为准
+- 部分脚本基于上游作品适配 Loon 插件规范，已在对应插件目录及脚本头部注明原作者与出处

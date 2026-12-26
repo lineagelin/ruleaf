@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Ruleaf 插件库</title>
+  <style>
+    :root {
+      --fg: #171717;
+      --fg-secondary: #404040;
+      --muted: #737373;
+      --border: #e5e5e5;
+      --border-strong: #d4d4d4;
+      --surface: #f6f6f6;
+      --surface-hover: #ececec;
+      --accent: #0066cc;
+      --accent-hover: #0052a3;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    body {
+      margin: 0;
+      background: #ffffff;
+      color: var(--fg);
+      font: 14px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a,
+    button,
+    input {
+      margin: 0;
+      font: inherit;
+      touch-action: manipulation;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .wrap {
+      max-width: 700px;
+      margin: 0 auto;
+      padding: 40px 20px 60px;
+    }
+
+    .site-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .site-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .site-title h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 600;
+      line-height: 1.3;
+    }
+
+    .icon-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      color: var(--muted);
+      text-decoration: none;
+    }
+
+    .icon-link:hover {
+      color: var(--fg);
+      background: var(--surface);
+    }
+
+    .search {
+      width: 196px;
+      height: 32px;
+      padding: 0 10px;
+      font-size: 13px;
+      color: var(--fg);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    .search::placeholder {
+      color: #8c8c8c;
+    }
+
+    .search:focus {
+      outline: none;
+      background: #ffffff;
+      border-color: var(--accent);
+    }
+
+    .item {
+      padding: 20px 0;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .item-top {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 10px;
+      border: 1px solid rgba(0, 0, 0, 0.08);
+      background: var(--surface);
+      object-fit: cover;
+      flex-shrink: 0;
+    }
+
+    .title-group {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .title-group h2 {
+      margin: 0;
+      display: flex;
+      font-size: 16px;
+      font-weight: 600;
+      line-height: 1.35;
+    }
+
+    .item-toggle {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+      padding: 0;
+      background: none;
+      border: none;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .loon-icon {
+      flex-shrink: 0;
+      border-radius: 4px;
+    }
+
+    .chevron {
+      color: #8c8c8c;
+      flex-shrink: 0;
+      transition: transform 0.16s ease, color 0.16s ease;
+    }
+
+    .item:hover .chevron,
+    .item.is-open .chevron {
+      color: var(--fg);
+    }
+
+    .item.is-open .chevron {
+      transform: rotate(180deg);
+    }
+
+    .req {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      white-space: nowrap;
+      font-weight: 400;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .btn-import {
+      flex-shrink: 0;
+      display: inline-block;
+      padding: 6px 16px;
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1.4;
+      border-radius: 6px;
+      text-decoration: none;
+    }
+
+    .btn-import:hover {
+      background: var(--accent-hover);
+    }
+
+    .item-body {
+      padding-left: 62px;
+    }
+
+    .summary {
+      margin: 4px 0 0;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--fg-secondary);
+    }
+
+    .detail {
+      margin-top: 12px;
+      padding: 14px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 13.5px;
+      color: var(--fg-secondary);
+      cursor: auto;
+    }
+
+    .detail ol {
+      margin: 0;
+      padding-left: 18px;
+    }
+
+    .detail li + li {
+      margin-top: 6px;
+    }
+
+    .detail code {
+      padding: 1px 5px;
+      background: #e8e8e8;
+      border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      color: var(--fg);
+    }
+
+    .detail-foot {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 18px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .detail-foot a {
+      color: var(--fg-secondary);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      text-decoration-color: var(--border-strong);
+    }
+
+    .detail-foot a:hover {
+      color: var(--fg);
+    }
+
+    .empty {
+      padding: 36px 0;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13.5px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .empty button {
+      margin-left: 6px;
+      padding: 0;
+      background: none;
+      border: none;
+      color: var(--accent);
+      cursor: pointer;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .site-footer {
+      margin-top: 18px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    @media (max-width: 360px) {
+      .item-top {
+        gap: 8px;
+      }
+
+      .btn-import {
+        padding-inline: 10px;
+      }
+    }
+
+    @media (max-width: 560px) {
+      .wrap {
+        padding: 24px 16px 44px;
+      }
+
+      .site-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+      }
+
+      .search {
+        width: 100%;
+        height: 36px;
+        font-size: 16px;
+      }
+
+      .item {
+        padding: 18px 0;
+      }
+
+      .item-body {
+        padding-left: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="site-header">
+      <div class="site-title">
+        <h1>Ruleaf 插件库</h1>
+        <a class="icon-link" href="https://github.com/lineagelin/ruleaf" aria-label="GitHub 仓库" title="GitHub">
+          <svg viewBox="0 0 16 16" width="17" height="17" fill="currentColor" aria-hidden="true">
+            <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
+          </svg>
+        </a>
+      </div>
+      <input id="q" class="search" type="search" aria-label="搜索插件" placeholder="搜索插件">
+    </header>
+
+    <main id="list"></main>
+    <div id="empty" class="empty" hidden>
+      没有匹配的插件。<button type="button" id="reset">清除搜索</button>
+    </div>
+
+    <footer class="site-footer">
+      iOS / macOS 请在 Safari 中打开并点击导入。
+    </footer>
+  </div>
+
+  <script>
+    const entries = [];
+
+    const listEl = document.getElementById("list");
+    const emptyEl = document.getElementById("empty");
+    const searchEl = document.getElementById("q");
+
+    function escapeHtml(text) {
+      return text.replace(/[&<>"']/g, ch => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        "\"": "&quot;",
+        "'": "&#39;"
+      }[ch]));
+    }
+
+    function formatStep(step) {
+      return escapeHtml(step).replace(/`([^`]+)`/g, "<code>$1</code>");
+    }
+
+    function syncOpenState() {
+      for (const itemEl of listEl.querySelectorAll(".item")) {
+        const open = location.hash === "#rule/" + itemEl.id;
+        itemEl.classList.toggle("is-open", open);
+        itemEl.querySelector(".item-toggle").setAttribute("aria-expanded", String(open));
+        itemEl.querySelector(".detail").hidden = !open;
+      }
+    }
+
+    function render() {
+      const keyword = searchEl.value.trim().toLowerCase();
+      const filtered = entries.filter(item =>
+        [item.name, item.terms, item.summary].join(" ").toLowerCase().includes(keyword)
+      );
+
+      emptyEl.hidden = filtered.length > 0;
+      listEl.innerHTML = filtered.map(item => {
+        const path = "loon/" + item.id + "/";
+        const url = "https://raw.githubusercontent.com/lineagelin/ruleaf/main/" + path + item.id + ".plugin";
+        const open = location.hash === "#rule/" + item.id;
+
+        return `
+          <article class="item${open ? " is-open" : ""}" id="${escapeHtml(item.id)}">
+            <div class="item-top">
+              <img class="icon" src="./assets/${escapeHtml(item.id)}.jpg" alt="" width="48" height="48">
+              <div class="title-group">
+                <h2>
+                  <button type="button" class="item-toggle" aria-expanded="${open}">
+                    <span>${escapeHtml(item.name)}</span>
+                    <span class="req">
+                      <img class="loon-icon" src="./assets/loon.png" alt="Loon" title="Loon 插件" width="16" height="16">
+                      ≥ ${escapeHtml(item.version)}
+                    </span>
+                    <svg class="chevron" viewBox="0 0 12 12" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M2.75 4.5 6 7.75 9.25 4.5"/>
+                    </svg>
+                  </button>
+                </h2>
+                <p class="summary">${escapeHtml(item.summary)}</p>
+              </div>
+              <a class="btn-import" href="loon://import?plugin=${encodeURIComponent(url)}">导入</a>
+            </div>
+            <div class="item-body">
+              <div class="detail" ${open ? "" : "hidden"}>
+                <ol>${item.steps.map(s => "<li>" + formatStep(s) + "</li>").join("")}</ol>
+                <div class="detail-foot">
+                  <span>配置文件：<a href="${escapeHtml(url)}">${escapeHtml(item.id)}.plugin</a></span>
+                  <a href="${escapeHtml(item.source)}">${escapeHtml(item.author)}</a>
+                </div>
+              </div>
+            </div>
+          </article>`;
+      }).join("");
+    }
+
+    searchEl.addEventListener("input", render);
+
+    document.getElementById("reset").addEventListener("click", () => {
+      searchEl.value = "";
+      render();
+      searchEl.focus();
+    });
+
+    listEl.addEventListener("click", ev => {
+      if (ev.target.closest("a")) return;
+      const itemEl = ev.target.closest(".item");
+      if (!itemEl) return;
+
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed && itemEl.contains(sel.anchorNode)) return;
+
+      const targetHash = "#rule/" + itemEl.id;
+      const nextHash = location.hash === targetHash ? "" : targetHash;
+      history.replaceState(null, "", location.pathname + location.search + nextHash);
+      syncOpenState();
+    });
+
+    window.addEventListener("hashchange", syncOpenState);
+    render();
+    if (location.hash.startsWith("#rule/")) {
+      const target = document.getElementById(location.hash.slice(6));
+      if (target) target.scrollIntoView({ block: "nearest" });
+    }
+  </script>
+</body>
+</html>
