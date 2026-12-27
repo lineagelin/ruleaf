@@ -1,0 +1,23 @@
+version: 1
+
+aggregate:
+  id: ruleaf
+  name: Ruleaf
+  description: 自用广告过滤、界面精简及自动签到合集。
+  author: LineageLin
+  homepage: https://lineagelin.github.io/ruleaf/#rule/ruleaf
+  icon: https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/ruleaf/ruleaf.png
+  output: loon/ruleaf/ruleaf.plugin
+  # 当订阅脚本 URL 包含运行时凭据时，自动输出至被 Git 忽略的本地私有目录
+  private_output: local/ruleaf/ruleaf.plugin
+  min_loon_version: 3.5.1(983)
+
+subscriptions:
+  - id: alittletea
+    name: 1点点
+    source: loon/alittletea/alittletea.plugin
+    enabled: true
+    default_enabled: true
+    category: 签到
+    author: TG@ZenMoFiShi
+    homepage: https://github.com/ZenmoFeiShi/Qx/blob/main/alittle_sign.js

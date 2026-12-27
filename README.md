@@ -7,9 +7,8 @@
 [![Stars](https://img.shields.io/github/stars/lineagelin/ruleaf?style=flat-square)](https://github.com/lineagelin/ruleaf/stargazers)
 [![Forks](https://img.shields.io/github/forks/lineagelin/ruleaf?style=flat-square)](https://github.com/lineagelin/ruleaf/network/members)
 [![Last Commit](https://img.shields.io/github/last-commit/lineagelin/ruleaf?style=flat-square&label=last%20commit)](https://github.com/lineagelin/ruleaf/commits/main)
-[![License](https://img.shields.io/badge/license-Personal%20Use-lightgrey?style=flat-square)](#说明)
 
-[使用方式](#使用方式) · [插件目录](#插件目录) · [常见问题](#常见问题)
+[使用方式](#使用方式) · [插件目录](#插件目录) · [合集自动聚合](#合集自动聚合) · [常见问题](#常见问题)
 
 </div>
 
@@ -28,11 +27,31 @@
 
 ## 插件目录
 
+### 聚合合集
+
+| 项目 | 目录 | 说明 |
+|---|---|---|
+| [Ruleaf](loon/ruleaf/README.md) | [`loon/ruleaf/`](loon/ruleaf/) | 自用广告过滤、界面精简及自动签到合集。通过 `config/subscriptions.yaml` 自动合并本地与远程插件。 |
+
 ### 签到与自动化
 
 | 项目 | 目录 | 说明 |
 |---|---|---|
 | [1点点](loon/alittletea/README.md) | [`loon/alittletea/`](loon/alittletea/) | 「1点点 alittleTea+」小程序每日签到，支持连签奖励核对、使用已有次数补签、订阅保持与分享积分任务。获取 `openid` 和 `unionid` 后可自动刷新登录凭证。 |
+
+## 合集自动聚合
+
+在 [订阅清单](config/subscriptions.yaml) 中选择需要的插件，用 Python 3.11+ 构建合集。独立插件仍可单独安装。
+
+```bash
+pip install -r requirements.txt
+python scripts/build.py --list            # 查看订阅及开关状态
+python scripts/build.py --update          # 拉取来源并事务生成合集、锁文件与网站数据
+python scripts/build.py --check           # 严格校验磁盘全部产物与配置一致性（不修改文件与缓存）
+python scripts/build.py --check --offline # 完全离线的一致性检查
+```
+
+详细配置说明、参数冲突处理、静态规则限制、GitHub Actions 定时更新与回滚方法，请参阅 [合集维护说明](loon/ruleaf/README.md)。
 
 ## 常见问题
 
@@ -54,6 +73,5 @@
 
 ## 说明
 
-- 仅供个人学习与自用，请勿用于商业用途
 - App 或小程序接口变更可能导致脚本失效，失效时以最新适配版本为准
 - 部分脚本基于上游作品适配 Loon 插件规范，已在对应插件目录及脚本头部注明原作者与出处

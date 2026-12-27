@@ -136,6 +136,12 @@
       flex-shrink: 0;
     }
 
+    #ruleaf .icon {
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+    }
+
     .title-group {
       flex: 1;
       min-width: 0;
@@ -208,6 +214,27 @@
 
     .btn-import:hover {
       background: var(--accent-hover);
+    }
+
+    .detail-section-title {
+      margin: 12px 0 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--fg);
+    }
+
+    .detail-section-title:first-child {
+      margin-top: 0;
+    }
+
+    .service-list {
+      margin: 0 0 10px;
+      padding-left: 18px;
+    }
+
+    .service-meta {
+      color: var(--muted);
+      font-size: 12.5px;
     }
 
     .item-body {
@@ -358,8 +385,34 @@
     </footer>
   </div>
 
+  <script src="./aggregate-data.js"></script>
   <script>
+    const aggregateData = window.RULEAF_AGGREGATE || null;
+
+    function buildAggregateEntry(data) {
+      const serviceTerms = (data.services || [])
+        .map(s => [s.name, s.id, s.category, s.author, s.description, ...(s.features || [])].join(" "))
+        .join(" ");
+
+      return {
+        id: data.id,
+        name: data.name,
+        terms: ["Ruleaf 合集 聚合 订阅", serviceTerms].join(" "),
+        summary: data.summary,
+        version: data.version,
+        aggregate: data,
+        steps: [
+          "先停用已包含的独立插件，避免重复执行。",
+          "导入后，在 Loon 的插件设置中选择要启用的服务和功能。",
+          "关闭服务开关后，静态规则和 MitM 域名仍会保留。"
+        ],
+        source: "https://github.com/lineagelin/ruleaf/blob/main/loon/ruleaf/README.md",
+        author: data.author || "LineageLin"
+      };
+    }
+
     const entries = [
+      ...(aggregateData?.published === true ? [buildAggregateEntry(aggregateData)] : []),
       {
         id: "alittletea",
         name: "1点点",
@@ -403,6 +456,32 @@
       }
     }
 
+    function renderAggregateServices(agg) {
+      if (!agg || !Array.isArray(agg.services) || agg.services.length === 0) return "";
+      const rows = agg.services.map(svc => {
+        const status = svc.hasSwitch
+          ? (svc.defaultEnabled ? "默认开启" : "默认关闭")
+          : "无独立开关";
+        const note = svc.controlLevel === "partial"
+          ? "部分功能需单独关闭。"
+          : "";
+        const authorHtml = svc.homepage
+          ? `<a href="${escapeHtml(svc.homepage)}">${escapeHtml(svc.author || svc.id)}</a>`
+          : escapeHtml(svc.author || svc.id);
+        return `
+          <li>
+            <strong>${escapeHtml(svc.name)}</strong>
+            <span class="service-meta">${status} · ${authorHtml}</span>
+            <div>${escapeHtml(svc.description || "")}</div>
+            ${note ? `<div class="service-meta">${note}</div>` : ""}
+          </li>`;
+      }).join("");
+      return `
+        <div class="detail-section-title">包含服务</div>
+        <ul class="service-list">${rows}</ul>
+        <div class="detail-section-title">使用说明</div>`;
+    }
+
     function render() {
       const keyword = searchEl.value.trim().toLowerCase();
       const filtered = entries.filter(item =>
@@ -414,11 +493,11 @@
         const path = "loon/" + item.id + "/";
         const url = "https://raw.githubusercontent.com/lineagelin/ruleaf/main/" + path + item.id + ".plugin";
         const open = location.hash === "#rule/" + item.id;
-
+        const servicesHtml = item.aggregate ? renderAggregateServices(item.aggregate) : "";
         return `
           <article class="item${open ? " is-open" : ""}" id="${escapeHtml(item.id)}">
             <div class="item-top">
-              <img class="icon" src="./assets/${escapeHtml(item.id)}.jpg" alt="" width="48" height="48">
+              <img class="icon" src="./assets/${escapeHtml(item.id)}.${item.id === "ruleaf" ? "png" : "jpg"}" alt="" width="48" height="48">
               <div class="title-group">
                 <h2>
                   <button type="button" class="item-toggle" aria-expanded="${open}">
@@ -438,6 +517,7 @@
             </div>
             <div class="item-body">
               <div class="detail" ${open ? "" : "hidden"}>
+                ${servicesHtml}
                 <ol>${item.steps.map(s => "<li>" + formatStep(s) + "</li>").join("")}</ol>
                 <div class="detail-foot">
                   <span>配置文件：<a href="${escapeHtml(url)}">${escapeHtml(item.id)}.plugin</a></span>

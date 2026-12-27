@@ -1,0 +1,11 @@
+#!name = 静态规则样本
+#!desc = 仅包含静态分流规则与 MitM 域名，不包含脚本或新版复写。
+#!author = FixtureAuthorC
+#!loon_version = 3.5.1(983)
+
+[Rule]
+DOMAIN-SUFFIX, ads.static.example.com, REJECT
+IP-CIDR, 203.0.113.0/24, DIRECT, no-resolve
+
+[MitM]
+hostname = static.example.com

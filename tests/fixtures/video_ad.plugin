@@ -1,0 +1,26 @@
+#!name = 视频去广告样本
+#!desc = 用于测试复杂 Rewrite 条件、正则逗号、参数重名与 MitM 通配符。
+#!author = FixtureAuthorA
+#!homepage = https://example.com/video-ad
+#!loon_version = 3.5.1(990)
+#!date = 2026-12-20
+
+[Argument]
+removeAd = switch,true,type=boolean,tag=移除开屏广告
+region = select,"CN","US","JP",type=string,tag="地区, 默认CN",desc="选择节点地区, 含逗号说明"
+
+[Rule]
+DOMAIN-SUFFIX, ad.video.example.com, REJECT
+DOMAIN, tracker.shared.example.com, REJECT
+
+[Rewrite]
+# 包含正则内逗号与捕获别名
+request if ${url} ~= /^https:\/\/api\.video\.example\.com\/v[1,2]\/(feed|splash)$/i as apiMatch && ${request.method} == "GET" then request.header.set("X-Region", "${region}") | url.replace("https://api.video.example.com/clean/${apiMatch.1}")
+# 包含逻辑或条件
+response if ${removeAd} == true && ${url} ~= /^https:\/\/api\.video\.example\.com\/conf/i || ${url} ~= /^https:\/\/api\.video\.example\.com\/ad/i then response.json.delete("data.ads")
+
+[Script]
+response if ${url} ~= /^https:\/\/api\.video\.example\.com\/v[1,2]\/banner/i then script("./scripts/clean_banner.js", {${removeAd}}) with requires_body=true, tag="视频去横幅"
+
+[MitM]
+hostname = *.video.example.com, shared.example.com, -pay.video.example.com

@@ -1,0 +1,24 @@
+#!name = 资讯精简样本
+#!desc = 用于测试已有 enable 保留、参数重名、规则冲突与相对路径脚本。
+#!author = FixtureAuthorB
+#!homepage = https://example.com/news-clean
+#!loon_version = 3.5.1(983)
+
+[Argument]
+enabled = switch,true,type=boolean,tag=功能总控
+region = input,"SG",type=string,tag=区域头
+cronTime = input,"15 7 * * *",type=string,tag=定时表达式
+
+[Rule]
+DOMAIN-SUFFIX, ad.video.example.com, REJECT
+DOMAIN, tracker.shared.example.com, DIRECT
+
+[Rewrite]
+request if ${url} ~= /^https:\/\/news\.example\.com\/api/i then request.header.add("X-News-Region", "${region}")
+
+[Script]
+request if ${url} ~= /^https:\/\/news\.example\.com\/feed/i || ${url} ~= /^https:\/\/news\.example\.com\/top/i then script("js/news_feed.js") with enable=${enabled}, tag="资讯精简列表", timeout=15
+cron ${cronTime} then script("js/news_sync.js", "${region}") with enable=${enabled}, tag="资讯定时同步", timeout=60
+
+[MitM]
+hostname = shared.example.com, news.example.com, -pay.video.example.com
