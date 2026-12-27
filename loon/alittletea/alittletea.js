@@ -123,8 +123,8 @@ function alPad(n) { return n < 10 ? "0" + n : String(n); }
 
 function alNowParts() {
   var d = new Date();
-  var y = d.getFullYear(), m = d.getMonth() + 1, day = d.getDate();
-  return { ymd: "" + y + alPad(m) + alPad(day), ym: y + "-" + alPad(m), yyyymm: "" + y + alPad(m), month: m, daysInMonth: new Date(y, m, 0).getDate(), label: y + "-" + alPad(m) + "-" + alPad(day) };
+  var y = d.getFullYear(), m = d.getMonth() + 1, day = d.getDate(), dow = d.getDay();
+  return { ymd: "" + y + alPad(m) + alPad(day), ym: y + "-" + alPad(m), yyyymm: "" + y + alPad(m), month: m, dow: dow, daysInMonth: new Date(y, m, 0).getDate(), label: y + "-" + alPad(m) + "-" + alPad(day) };
 }
 
 function alWeekKey() {
@@ -410,7 +410,7 @@ function alRunResign(c, args, parts, cfgNow, lines) {
   });
 }
 
-function alRunTasks(c, args, lines) {
+function alRunTasks(c, args, parts, lines) {
   return c.api("crm.activity.msg.check50", {}).then(function (c50) {
     if (c50 && c50.errCode === 10000 && c50.data) {
       var isSign = String(c50.data.is_sign);
@@ -431,7 +431,7 @@ function alRunTasks(c, args, lines) {
       lines.push("订阅保持奖励：状态查询失败");
     }
   }).then(function () {
-    if (!args.shareTask) return;
+    if (!args.shareTask || parts.dow !== 1) return;
     return c.detail().then(function (d0) {
       if (!d0.ok) { lines.push("分享积分：余额查询失败"); return; }
       var st = alGet(AL_STATE, {}) || {};
@@ -461,7 +461,7 @@ function alRunTasks(c, args, lines) {
               return c.detail().then(function (dn) {
                 if (sh && sh.errCode !== 10000) {
                   var m = sh.errMsg || "领取受限";
-                  if (/上限|最多|已达/.test(m)) { st.shareWeek.capped = true; stopReason = "cap"; }
+                  if (/上限|最多|已达|已获得/.test(m)) { st.shareWeek.capped = true; stopReason = "cap"; }
                   else stopReason = m;
                   return;
                 }
@@ -543,7 +543,7 @@ function alMain() {
       var phone = alMaskPhone(d0.d.mobile || auth.mobile);
       var tag = phone || "会员账号";
       return alRunSign(c, args, parts, lines).then(function () {
-        return alRunTasks(c, args, lines);
+        return alRunTasks(c, args, parts, lines);
       }).then(function () {
         return alSleep(800).then(function () { return c.detail(); });
       }).then(function (df) {
