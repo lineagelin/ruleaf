@@ -687,9 +687,6 @@ def parse_plugin(fetched: FetchedPlugin) -> ParsedPlugin:
         resolved_source=fetched.resolved_source,
         sha256=fetched.sha256,
         display_source=fetched.display_source or fetched.resolved_source,
-        resolved_base_display=fetched.resolved_base_display or fetched.resolved_source,
-        source_fingerprint=fetched.source_fingerprint,
-        has_sensitive_source=fetched.has_sensitive_source,
     )
 
     current_section: str | None = None

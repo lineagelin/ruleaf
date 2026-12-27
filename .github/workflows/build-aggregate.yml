@@ -2,19 +2,8 @@ name: Build Aggregate Plugin
 
 on:
   workflow_dispatch:
-    inputs:
-      update_upstream:
-        description: "检查并拉取最新远程订阅（--update）"
-        required: false
-        default: true
-        type: boolean
-      auto_commit:
-        description: "显式启用自动提交到 main（默认关闭，推荐生成审查 PR）"
-        required: false
-        default: false
-        type: boolean
   schedule:
-    # 每天北京时间 06:00（UTC 22:00）检查上游更新
+    # 每天北京时间 06:00（UTC 22:00）自动检查上游更新
     - cron: "0 22 * * *"
   push:
     branches:
@@ -24,270 +13,84 @@ on:
       - "loon/**"
       - "!loon/ruleaf/ruleaf.plugin"
       - "scripts/**"
-      - "tests/**"
       - "requirements.txt"
       - ".github/workflows/build-aggregate.yml"
   pull_request:
     paths:
       - "config/subscriptions.yaml"
-      - "config/subscriptions.lock.json"
       - "loon/**"
-      - "docs/aggregate-data.js"
       - "scripts/**"
       - "tests/**"
       - "requirements.txt"
       - ".github/workflows/build-aggregate.yml"
-
-# 顶层默认最小权限：仅只读
-permissions:
-  contents: read
 
 concurrency:
   group: aggregate-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  # Job 1：只读单元测试与 PR 磁盘一致性验证（不持有写权限、不接触私人 Secrets）
-  test-and-verify:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: "pip"
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt "pytest>=8.0,<10"
-
-      - name: Run automated tests
-        run: pytest -v
-
-      - name: Verify on-disk artifact consistency (PR strict check)
-        if: github.event_name == 'pull_request'
-        run: |
-          REPORT_PATH="${RUNNER_TEMP}/pr-check-report.json"
-          python scripts/build.py --check --report-json "$REPORT_PATH"
-
-          python - "$REPORT_PATH" <<'PY'
-          import json, os, sys
-
-          report = json.loads(open(sys.argv[1], encoding="utf-8").read())
-          stats = report["stats"]
-          lines = [
-              "## Ruleaf PR 只读一致性检查摘要",
-              "",
-              "- **检查结果**：通过（`loon/ruleaf/ruleaf.plugin`、`config/subscriptions.lock.json`、`docs/aggregate-data.js` 均一致）",
-              f"- **最低 Loon 版本**：`{report['min_loon_version']}`",
-              f"- **已启用 / 已禁用服务**：{stats['enabled_services']} / {stats['disabled_services']}",
-              f"- **警告与冲突数量**：{stats['warnings']}",
-              f"- **隐私检查**：{'通过' if report['publishable'] else '未公开（' + '、'.join(report.get('publish_blockers', [])) + '）'}",
-          ]
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as s:
-              s.write("\n".join(lines) + "\n")
-          PY
-
-  # Job 2：只读第三方拉取、构建与隐私检查（严格隔离：第三方内容获取阶段完全不持有写权限）
-  build-update:
-    needs: test-and-verify
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    outputs:
-      should_publish: ${{ steps.gate.outputs.should_publish }}
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: "pip"
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-
-      - name: Fetch, build, and verify aggregate outputs (read-only job)
-        id: build
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          INPUT_UPDATE: ${{ inputs.update_upstream }}
-        run: |
-          REPORT_PATH="${RUNNER_TEMP}/aggregate-report.json"
-          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$INPUT_UPDATE" = "false" ]; then
-            python scripts/build.py --mode locked --report-json "$REPORT_PATH"
-          else
-            python scripts/build.py --update --report-json "$REPORT_PATH"
-          fi
-
-          # 离线复验落盘的三份正式产物与缓存完全一致
-          python scripts/build.py --check --offline
-
-          python - "$REPORT_PATH" <<'PY'
-          import json, os, sys
-
-          report = json.loads(open(sys.argv[1], encoding="utf-8").read())
-          publishable = bool(report.get("publishable")) and not bool(report.get("private_output_used"))
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-              out.write(f"publishable={'true' if publishable else 'false'}\n")
-
-          stats = report["stats"]
-          lines = [
-              "## Ruleaf 聚合构建摘要",
-              "",
-              f"- **输出文件**：`{report['output']}`",
-              f"- **最低 Loon 版本**：`{report['min_loon_version']}`",
-              f"- **已启用服务**：{stats['enabled_services']}（已禁用：{stats['disabled_services']}）",
-              f"- **参数 / Rule / Rewrite / Script (Cron) / MitM**："
-              f"{stats['arguments']} / {stats['rules']} / {stats['rewrites']} / "
-              f"{stats['scripts']} ({stats['cron']}) / {stats['mitm_hostnames']}",
-              f"- **警告与冲突数量**：{stats['warnings']}",
-              f"- **隐私检查**：{'通过' if publishable else '已拦截（不进入写权限发布阶段）'}",
-          ]
-          if report.get("publish_blockers"):
-              lines.append("- **阻止公开原因**：" + "；".join(report["publish_blockers"]))
-          if report.get("services_control"):
-              lines.append("")
-              lines.append("### 服务运行时控制能力")
-              for svc in report["services_control"]:
-                  sw = svc["switch_name"] or "无总开关"
-                  lines.append(
-                      f"- `{svc['name']}` ({svc['id']})：控制级别 `{svc['control_level']}`，"
-                      f"开关 `{sw}`，可控 Script {svc['controlled_scripts']}，可控 Rewrite {svc['controlled_rewrites']}"
-                  )
-          if report.get("warnings"):
-              lines.append("")
-              lines.append("### 警告与兼容性提示")
-              for w in report["warnings"]:
-                  lines.append(f"- `[{w['service_id']}]` `{w['code']}`: {w['message']}")
-
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as s:
-              s.write("\n".join(lines) + "\n")
-          PY
-
-      - name: Evaluate publish gate
-        id: gate
-        run: |
-          if [ "${{ steps.build.outputs.publishable }}" = "true" ] && \
-             git status --porcelain -- loon/ruleaf/ruleaf.plugin config/subscriptions.lock.json docs/aggregate-data.js | grep -q .; then
-            echo "should_publish=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "should_publish=false" >> "$GITHUB_OUTPUT"
-            echo "没有文件变更，或订阅涉及隐私，跳过发布。"
-          fi
-
-      - name: Stage validated public artifacts for publish job
-        if: steps.gate.outputs.should_publish == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: validated-public-aggregate
-          retention-days: 1
-          path: |
-            loon/ruleaf/ruleaf.plugin
-            config/subscriptions.lock.json
-            docs/aggregate-data.js
-
-  # Job 3：受控写权限发布阶段（不访问第三方网络，仅提交经只读 Job 校验的公开产物）
-  publish-update:
-    needs: build-update
-    if: needs.build-update.outputs.should_publish == 'true'
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
-      pull-requests: write
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          fetch-depth: 0
+          python-version: "3.12"
+          cache: "pip"
 
-      - name: Download validated public artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: validated-public-aggregate
-          path: .
+      - name: Install dependencies
+        run: pip install -r requirements.txt "pytest>=8.0,<10"
 
-      - name: Verify only allowed public files changed
-        run: |
-          CHANGED=$(git status --porcelain)
-          echo "$CHANGED"
-          if echo "$CHANGED" | grep -vE '^.. (loon/ruleaf/ruleaf\.plugin|config/subscriptions\.lock\.json|docs/aggregate-data\.js)$' | grep -q .; then
-            echo "::error::检测到非预期文件改动，已终止发布。"
-            exit 1
-          fi
+      - name: Run tests
+        run: pytest -q
 
-      - name: Create or update review PR for aggregate updates
-        if: "${{ !(github.event_name == 'workflow_dispatch' && inputs.auto_commit == true) }}"
+      - name: Build or check aggregate plugin
         env:
-          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          BRANCH="chore/update-aggregate"
-          BOT_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
-          git config user.name "github-actions[bot]"
-          git config user.email "$BOT_EMAIL"
-
-          # 审查远端分支相对 origin/main 的全部提交，按字面量精确比对作者邮箱
-          # 注意：使用 `python3 -c` 而非 heredoc `<<'PY'`，确保 stdin 完整接收 git log 管道输出
-          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
-            git fetch origin "$BRANCH"
-            git log "origin/main..origin/$BRANCH" --format='%H%x09%ae' | python3 -c '
-          import sys
-
-          bot_email = sys.argv[1]
-          non_bot = []
-          for raw in sys.stdin:
-              line = raw.rstrip("\r\n")
-              if not line:
-                  continue
-              sha, email = line.split("\t", 1)
-              if email != bot_email:
-                  non_bot.append(f"{sha} {email}")
-          if non_bot:
-              print("::error::远端分支存在人工或非自动化提交，已中止更新以免覆盖人工改动：")
-              for item in non_bot:
-                  print(item)
-              sys.exit(1)
-          ' "$BOT_EMAIL"
-          fi
-
-          git checkout -B "$BRANCH"
-          git add loon/ruleaf/ruleaf.plugin config/subscriptions.lock.json docs/aggregate-data.js
-          git commit -m "chore(aggregate): update ruleaf aggregate plugin"
-          git push --force-with-lease origin "$BRANCH"
-
-          EXISTING_PR=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
-          if [ -z "$EXISTING_PR" ]; then
-            gh pr create \
-              --base main \
-              --head "$BRANCH" \
-              --title "chore(aggregate): 更新 Ruleaf 合集插件" \
-              --body "本 PR 由 GitHub Actions 自动生成，请在合并前审查上游插件变更、控制能力变化与锁定摘要差异。"
+          REPORT_PATH="${RUNNER_TEMP}/report.json"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            python scripts/build.py --check --report-json "$REPORT_PATH"
           else
-            echo "已更新现有审查 PR #$EXISTING_PR"
+            python scripts/build.py --report-json "$REPORT_PATH"
           fi
 
-      - name: Auto-commit when explicitly enabled via workflow_dispatch
-        if: github.event_name == 'workflow_dispatch' && inputs.auto_commit == true
+          python - "$REPORT_PATH" <<'PY'
+          import json, os, sys
+
+          report = json.loads(open(sys.argv[1], encoding="utf-8").read())
+          s = report["stats"]
+          lines = [
+              "## Ruleaf 合集构建摘要",
+              "",
+              f"- **输出**：`{report['output']}`（最低 Loon 版本 `{report['min_loon_version']}`）",
+              f"- **服务**：启用 {s['enabled_services']} / 禁用 {s['disabled_services']}",
+              f"- **配置**：参数 {s['arguments']} / Rule {s['rules']} / Rewrite {s['rewrites']} / Script {s['scripts']}（Cron {s['cron']}）/ MitM {s['mitm_hostnames']}",
+              f"- **警告**：{s['warnings']}",
+          ]
+          for w in report.get("warnings", []):
+              lines.append(f"  - `[{w['service_id']}]` `{w['code']}`: {w['message']}")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+              fh.write("\n".join(lines) + "\n")
+          PY
+
+      - name: Commit updated aggregate plugin
+        if: github.event_name != 'pull_request'
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add loon/ruleaf/ruleaf.plugin config/subscriptions.lock.json docs/aggregate-data.js
-          git commit -m "chore(aggregate): update ruleaf aggregate plugin [skip ci]"
-          git push origin HEAD:main
+          if git status --porcelain -- loon/ruleaf/ruleaf.plugin docs/aggregate-data.js | grep -q .; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add loon/ruleaf/ruleaf.plugin docs/aggregate-data.js
+            git commit -m "chore(ruleaf): update aggregate plugin"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          else
+            echo "生成产物无变化，跳过提交。"
+          fi

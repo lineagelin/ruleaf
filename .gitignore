@@ -16,12 +16,11 @@ Desktop.ini
 .env.*
 !.env.example
 
-# Python 与聚合缓存
+# Python
 __pycache__/
 *.py[cod]
 .pytest_cache/
-.cache/
 .venv/
 
-# 含私密凭据的本地私有合集产物（绝不提交至公开仓库）
+# 本地草稿/私有目录
 local/

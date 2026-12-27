@@ -41,17 +41,18 @@
 
 ## 合集自动聚合
 
-在 [订阅清单](config/subscriptions.yaml) 中选择需要的插件，用 Python 3.11+ 构建合集。独立插件仍可单独安装。
+只需编辑 [订阅清单](config/subscriptions.yaml) 并推送到 `main`，GitHub Actions 会自动生成并更新 `loon/ruleaf/ruleaf.plugin` 与网站服务列表（同时每天北京时间 06:00 自动检查远程订阅更新）。独立插件仍可单独安装。
+
+如需在本地构建或校验（Python 3.11+）：
 
 ```bash
 pip install -r requirements.txt
-python scripts/build.py --list            # 查看订阅及开关状态
-python scripts/build.py --update          # 拉取来源并事务生成合集、锁文件与网站数据
-python scripts/build.py --check           # 严格校验磁盘全部产物与配置一致性（不修改文件与缓存）
-python scripts/build.py --check --offline # 完全离线的一致性检查
+python scripts/build.py         # 构建合集插件与网站数据
+python scripts/build.py --check # 仅校验配置与语法，不修改文件
+python scripts/build.py --list  # 查看订阅及开关状态
 ```
 
-详细配置说明、参数冲突处理、静态规则限制、GitHub Actions 定时更新与回滚方法，请参阅 [合集维护说明](loon/ruleaf/README.md)。
+详细配置说明、开关控制范围与常见问题，请参阅 [合集使用说明](loon/ruleaf/README.md)。
 
 ## 常见问题
 

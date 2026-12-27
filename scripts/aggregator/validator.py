@@ -1,12 +1,8 @@
-"""聚合结果与 Loon 语法级校验模块。
+"""聚合结果与 Loon 核心语法校验模块。
 
-除内部结构与参数引用完整性校验外，依据 Loon 3.5.1+ 官方规范与实测结果，增加：
-- Rewrite v2 动作名称、适用阶段（request/response）与参数数量校验；
-- request / response 阶段可用内置变量校验（禁止在 request 阶段引用 ${response.*}）；
-- 条件表达式合法性校验（未闭合字符串/反引号/正则/括号、`as` 不可出现在 `||` 分支）；
-- Script v2 事件类型、`with` 选项名与选项值类型校验；
-- Rule 类型与策略合法性校验；
-- 公开产物防敏感信息泄露校验。
+保障合并后的插件结构合法（参数唯一性、引用完整性、条件语法闭合、阶段不错配、
+Script `with` 选项合法、无全局 MitM `*`、无空/重复模块），同时对未来 Loon 新版本可能
+新增的 Rewrite 动作或 Rule 策略输出警告而非强行中断自动构建。
 """
 
 from __future__ import annotations
@@ -20,7 +16,7 @@ from .arguments import (
     find_referenced_vars,
 )
 from .lexer import mask_non_code_segments, scan_loon_segments, split_top_level
-from .models import MergedPlugin, ValidationError
+from .models import Diagnostic, MergedPlugin, ValidationError
 from .parser import (
     ARG_NAME_RE,
     NUMBER_LITERAL_RE,
@@ -34,7 +30,7 @@ INVALID_ENABLE_EXPR_RE = re.compile(r"(&&|\|\|)")
 ACTION_CALL_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_.]*)\s*\((.*)\)$", re.DOTALL)
 VAR_ONLY_RE = re.compile(r"^\$\{([A-Za-z0-9_-]+)\}$")
 
-# Loon 3.5.1+ Rewrite v2 官方动作目录：action_name -> (allowed_phases, min_args, max_args)
+# Loon 3.5.1+ 已知 Rewrite v2 动作目录（未知动作降级为告警以兼容未来新版本）
 REWRITE_V2_ACTIONS: dict[str, tuple[set[str], int, int]] = {
     "reject": ({"request"}, 1, 3),
     "redirect": ({"request"}, 2, 2),
@@ -97,8 +93,7 @@ VALID_LOON_RULE_TYPES = {
     "RULE-SET",
 }
 
-# Loon 官方插件 [Rule] 允许使用的内置策略（插件不支持任意自定义策略组名）
-VALID_LOON_PLUGIN_POLICIES = {
+BUILTIN_PLUGIN_POLICIES = {
     "DIRECT",
     "PROXY",
     "REJECT",
@@ -133,11 +128,7 @@ _COND_TOKEN_RE = re.compile(
 
 
 def _tokenize_condition(condition: str) -> list[tuple[str, str]]:
-    """基于统一词法片段将条件表达式切分为 (kind, text) token 序列。
-
-    正确处理内部含单引号下标的内置变量（如 `${request.header['Content-Type']}`），
-    以及双引号、单引号、反引号原始字符串和正则字面量。
-    """
+    """基于统一词法片段将条件表达式切分为 (kind, text) token 序列。"""
     segments, lex_err = scan_loon_segments(condition, allow_regex=True)
     if lex_err:
         raise ValidationError(lex_err)
@@ -160,20 +151,18 @@ def _tokenize_condition(condition: str) -> list[tuple[str, str]]:
         pos = 0
         s = seg.text
         while pos < len(s):
-            # 跳过空白
             while pos < len(s) and s[pos].isspace():
                 pos += 1
             if pos >= len(s):
                 break
 
-            # 跨段识别 `${...}`（例如 `${request.header['X']}` 被单引号切分到多个片段）
+            # 跨段识别 `${...}`（如 `${request.header['X']}` 被单引号切分到多个片段）
             if s[pos : pos + 2] == "${":
                 close_in_seg = s.find("}", pos + 2)
                 if close_in_seg >= 0:
                     tokens.append(("VAL", s[pos : close_in_seg + 1]))
                     pos = close_in_seg + 1
                     continue
-                # 向后续片段合并直到遇到闭合 `}`
                 parts = [s[pos:]]
                 closed = False
                 seg_idx += 1
@@ -238,12 +227,11 @@ def _tokenize_condition(condition: str) -> list[tuple[str, str]]:
 
 
 def _validate_condition_structure(condition: str) -> None:
-    """校验条件表达式结构完整性（拒绝缺少左/右操作数、空括号、悬空逻辑运算符等）。"""
+    """校验条件表达式结构完整性（拒绝缺少操作数、空括号、悬空逻辑运算符等）。"""
     tokens = _tokenize_condition(condition)
     if not tokens:
         raise ValidationError("条件表达式为空")
 
-    # 递归/状态检查每个逻辑子句与括号组
     idx = 0
     n = len(tokens)
 
@@ -256,7 +244,6 @@ def _validate_condition_structure(condition: str) -> None:
             idx += 1
             return kind
         if kind == "LBRACK":
-            # 数组字面量 ["a", "b"]
             idx += 1
             expect_item = True
             while idx < n and tokens[idx][0] != "RBRACK":
@@ -299,16 +286,13 @@ def _validate_condition_structure(condition: str) -> None:
         if kind in ("LOGIC", "CMP", "AS", "RPAREN", "RBRACK", "COMMA", "IDENT"):
             raise ValidationError(f"条件表达式起始位置非法：`{val}`")
 
-        # 左值（变量或字面量）
         _expect_value()
-        # 可选比较运算符 + 必须存在的右值
         if idx < n and tokens[idx][0] == "CMP":
             op = tokens[idx][1]
             idx += 1
             rhs_kind = _expect_value()
             if op in ("~=", "!~=") and rhs_kind not in ("REGEX", "VAL"):
                 raise ValidationError(f"正则匹配运算符 `{op}` 右侧需要正则字面量或变量")
-            # 可选捕获别名 `as <ident>`（仅紧跟正则匹配之后）
             if idx < n and tokens[idx][0] == "AS":
                 if op not in ("~=", "!~="):
                     raise ValidationError("`as` 捕获别名只能紧跟在正则匹配条件之后")
@@ -322,48 +306,11 @@ def _validate_condition_structure(condition: str) -> None:
         raise ValidationError(f"条件表达式末尾存在多余或非法内容：`{tokens[idx][1]}`")
 
 
-def _validate_condition_syntax(
-    condition: str,
-    phase: str,
-    service_id: str,
-    line_no: int,
-    section: str,
-) -> None:
-    """校验 Rewrite/Script v2 的条件表达式闭合性、操作数完整性、阶段变量合法性与 `as` 位置。"""
-    _, lex_err = scan_loon_segments(condition, allow_regex=True)
-    if lex_err:
-        raise ValidationError(f"[{service_id}] 第 {line_no} 行 [{section}] 条件表达式错误：{lex_err}")
-
-    try:
-        _validate_condition_structure(condition)
-    except ValidationError as exc:
-        raise ValidationError(f"[{service_id}] 第 {line_no} 行 [{section}] 条件表达式非法：{exc}") from exc
-
-    # 1. `request` 阶段不得引用 `${response.*}` 变量
-    if phase == "request":
-        for var in find_referenced_vars(condition, include_builtins=True):
-            if var.startswith("response.") or var == "response":
-                raise ValidationError(
-                    f"[{service_id}] 第 {line_no} 行 [{section}] `request` 阶段不能引用响应变量 `${{{var}}}`"
-                )
-
-    # 2. 检测 `as <alias>` 是否出现在顶层 `||` 分支中（与 Loon 真实解析器保持一致）
-    masked = mask_non_code_segments(condition)
-    if "||" in masked and re.search(r"\bas\s+[A-Za-z_][A-Za-z0-9_]*\b", masked):
-        # 检查是否存在任一 `||` 分支（包括括号内）包含 `as`
-        if _has_as_inside_or(masked):
-            raise ValidationError(
-                f"[{service_id}] 第 {line_no} 行 [{section}] 正则捕获别名 `as` 不能出现在 `||` 逻辑分支中"
-            )
-
-
 def _has_as_inside_or(masked_expr: str) -> bool:
-    """递归检查被括号包裹或顶层的 `||` 分支中是否包含 `as` 关键字。"""
     s = masked_expr.strip()
     if not s:
         return False
 
-    # 剥离最外层整对括号
     while s.startswith("(") and s.endswith(")"):
         depth = 0
         wraps = True
@@ -380,7 +327,6 @@ def _has_as_inside_or(masked_expr: str) -> bool:
         else:
             break
 
-    # 按当前层 `||` 切分
     or_parts: list[str] = []
     depth = 0
     start = 0
@@ -402,7 +348,6 @@ def _has_as_inside_or(masked_expr: str) -> bool:
     if len(or_parts) > 1:
         return any(re.search(r"\bas\s+[A-Za-z_][A-Za-z0-9_]*\b", p) for p in or_parts)
 
-    # 否则继续检查括号子表达式
     depth = 0
     sub_start = -1
     for idx, ch in enumerate(s):
@@ -419,19 +364,50 @@ def _has_as_inside_or(masked_expr: str) -> bool:
     return False
 
 
+def _validate_condition_syntax(
+    condition: str,
+    phase: str,
+    service_id: str,
+    line_no: int,
+    section: str,
+) -> None:
+    _, lex_err = scan_loon_segments(condition, allow_regex=True)
+    if lex_err:
+        raise ValidationError(f"[{service_id}] 第 {line_no} 行 [{section}] 条件表达式错误：{lex_err}")
+
+    try:
+        _validate_condition_structure(condition)
+    except ValidationError as exc:
+        raise ValidationError(f"[{service_id}] 第 {line_no} 行 [{section}] 条件表达式非法：{exc}") from exc
+
+    if phase == "request":
+        for var in find_referenced_vars(condition, include_builtins=True):
+            if var.startswith("response.") or var == "response":
+                raise ValidationError(
+                    f"[{service_id}] 第 {line_no} 行 [{section}] `request` 阶段不能引用响应变量 `${{{var}}}`"
+                )
+
+    masked = mask_non_code_segments(condition)
+    if "||" in masked and re.search(r"\bas\s+[A-Za-z_][A-Za-z0-9_]*\b", masked):
+        if _has_as_inside_or(masked):
+            raise ValidationError(
+                f"[{service_id}] 第 {line_no} 行 [{section}] 正则捕获别名 `as` 不能出现在 `||` 逻辑分支中"
+            )
+
+
 def _validate_rewrite_actions(
     actions_str: str,
     phase: str,
     service_id: str,
     line_no: int,
+    diagnostics: list[Diagnostic],
 ) -> None:
-    """校验 Rewrite v2 动作链中每一项动作的名称、适用阶段、括号闭合与参数数量。"""
+    """校验 Rewrite v2 动作语法与阶段匹配；未知新动作降级为警告而非中断构建。"""
     _, lex_err = scan_loon_segments(actions_str, allow_regex=True)
     if lex_err:
         raise ValidationError(f"[{service_id}] 第 {line_no} 行 [Rewrite] 动作语法错误：{lex_err}")
 
-    action_parts = split_top_level(actions_str, "|", allow_regex=True)
-    for raw_act in action_parts:
+    for raw_act in split_top_level(actions_str, "|", allow_regex=True):
         act = raw_act.strip()
         if not act:
             raise ValidationError(f"[{service_id}] 第 {line_no} 行 [Rewrite] 动作链存在空动作")
@@ -444,32 +420,43 @@ def _validate_rewrite_actions(
         name = m.group(1)
         args_body = m.group(2).strip()
 
+        # 明显的跨阶段错误始终拦截
+        if phase == "request" and name.startswith("response."):
+            raise ValidationError(f"[{service_id}] 第 {line_no} 行 [Rewrite] 动作 `{name}` 不能用于 `request` 阶段")
+        if phase == "response" and (
+            name.startswith("request.") or name in ("url.replace", "redirect", "reject")
+        ):
+            raise ValidationError(f"[{service_id}] 第 {line_no} 行 [Rewrite] 动作 `{name}` 不能用于 `response` 阶段")
+
         spec = REWRITE_V2_ACTIONS.get(name)
         if spec is None:
-            raise ValidationError(
-                f"[{service_id}] 第 {line_no} 行 [Rewrite] 使用了目标版本不支持或不存在的动作 `{name}`"
-            )
-
-        allowed_phases, min_args, max_args = spec
-        if phase not in allowed_phases:
-            raise ValidationError(
-                f"[{service_id}] 第 {line_no} 行 [Rewrite] 动作 `{name}` 不能用于 `{phase}` 阶段"
-            )
-
-        arg_list = [a.strip() for a in split_top_level(args_body, ",", allow_regex=True)] if args_body else []
-        if len(arg_list) < min_args or len(arg_list) > max_args:
-            raise ValidationError(
-                f"[{service_id}] 第 {line_no} 行 [Rewrite] 动作 `{name}` 参数数量不正确："
-                f"需要 {min_args}..{max_args} 个，实际 {len(arg_list)} 个"
-            )
-
-        # reject 的第一个参数必须为数字状态码或参数变量
-        if name == "reject" and arg_list:
-            first_arg = arg_list[0]
-            if not (first_arg.isdigit() or VAR_ONLY_RE.match(first_arg)):
-                raise ValidationError(
-                    f"[{service_id}] 第 {line_no} 行 [Rewrite] 动作 `reject` 的状态码参数必须为整数：{first_arg!r}"
+            diagnostics.append(
+                Diagnostic(
+                    level="warning",
+                    code="unknown_rewrite_action",
+                    service_id=service_id,
+                    line_no=line_no,
+                    message=f"第 {line_no} 行 [Rewrite] 使用了未登记动作 `{name}`（如为新版 Loon 语法可忽略）。",
                 )
+            )
+        else:
+            allowed_phases, min_args, max_args = spec
+            if phase not in allowed_phases:
+                raise ValidationError(
+                    f"[{service_id}] 第 {line_no} 行 [Rewrite] 动作 `{name}` 不能用于 `{phase}` 阶段"
+                )
+            arg_list = [a.strip() for a in split_top_level(args_body, ",", allow_regex=True)] if args_body else []
+            if len(arg_list) < min_args or len(arg_list) > max_args:
+                raise ValidationError(
+                    f"[{service_id}] 第 {line_no} 行 [Rewrite] 动作 `{name}` 参数数量不正确："
+                    f"需要 {min_args}..{max_args} 个，实际 {len(arg_list)} 个"
+                )
+            if name == "reject" and arg_list:
+                first_arg = arg_list[0]
+                if not (first_arg.isdigit() or VAR_ONLY_RE.match(first_arg)):
+                    raise ValidationError(
+                        f"[{service_id}] 第 {line_no} 行 [Rewrite] 动作 `reject` 的状态码参数必须为整数：{first_arg!r}"
+                    )
 
         if phase == "request":
             for var in find_referenced_vars(args_body, include_builtins=True):
@@ -485,20 +472,17 @@ def _validate_script_v2_with_options(
     service_id: str,
     line_no: int,
 ) -> None:
-    """校验 Script v2 `with` 选项名称与类型合法性。"""
     seen_opts: set[str] = set()
     for k, v in with_options:
         kl = k.lower()
         if kl in seen_opts:
-            raise ValidationError(
-                f"[{service_id}] 第 {line_no} 行 [Script] `with` 子句存在重复选项 `{k}`"
-            )
+            raise ValidationError(f"[{service_id}] 第 {line_no} 行 [Script] `with` 子句存在重复选项 `{k}`")
         seen_opts.add(kl)
 
         expected_type = VALID_SCRIPT_V2_WITH_OPTIONS.get(kl)
         if expected_type is None:
             raise ValidationError(
-                f"[{service_id}] 第 {line_no} 行 [Script] `with` 子句包含 Loon 不支持的选项 `{k}`"
+                f"[{service_id}] 第 {line_no} 行 [Script] `with` 子句包含不支持的选项 `{k}`"
             )
 
         if kl == "enable" and INVALID_ENABLE_EXPR_RE.search(v):
@@ -535,54 +519,54 @@ def _validate_script_v2_with_options(
 
 
 def validate_merged(merged: MergedPlugin) -> None:
-    """对合并后的 MergedPlugin 执行完整的结构级与 Loon 语法级严格校验。"""
+    """对合并后的 MergedPlugin 执行结构与语法校验。"""
     arg_types: dict[str, str] = {}
 
-    # 1. 校验 [Argument] 定义无重复且命名/控件/类型合法
+    # 1. [Argument]
     for arg in merged.arguments:
         if not ARG_NAME_RE.match(arg.final_name):
-            raise ValidationError(
-                f"合并后的参数名非法：`{arg.final_name}`（来源：{arg.service_id}）"
-            )
+            raise ValidationError(f"合并后的参数名非法：`{arg.final_name}`（来源：{arg.service_id}）")
         if arg.final_name in arg_types:
-            raise ValidationError(
-                f"合并后的 [Argument] 存在重复参数名：`{arg.final_name}`（来源：{arg.service_id}）"
-            )
+            raise ValidationError(f"合并后的 [Argument] 存在重复参数名：`{arg.final_name}`（来源：{arg.service_id}）")
         if arg.control not in VALID_ARG_CONTROLS:
-            raise ValidationError(
-                f"参数 `{arg.final_name}` 使用了不支持的控件类型：{arg.control!r}"
-            )
+            raise ValidationError(f"参数 `{arg.final_name}` 使用了不支持的控件类型：{arg.control!r}")
         if arg.value_type is not None and arg.value_type not in VALID_ARG_TYPES:
-            raise ValidationError(
-                f"参数 `{arg.final_name}` 使用了不支持的值类型：{arg.value_type!r}"
-            )
-        inferred = arg.value_type or ("boolean" if arg.control == "switch" else "string")
-        arg_types[arg.final_name] = inferred
+            raise ValidationError(f"参数 `{arg.final_name}` 使用了不支持的值类型：{arg.value_type!r}")
+        arg_types[arg.final_name] = arg.value_type or ("boolean" if arg.control == "switch" else "string")
 
     declared_args = set(arg_types.keys())
 
-    # 2. 校验 [Rule] 类型与插件内置策略合法性
+    # 2. [Rule]（非内置策略输出告警，避免误杀新版/自定义策略）
     for rule in merged.rules:
         if rule.rule_type.upper() not in VALID_LOON_RULE_TYPES:
-            raise ValidationError(
-                f"[{rule.service_id}] 第 {rule.line_no} 行 [Rule] 使用了不支持的规则类型：`{rule.rule_type}`"
+            merged.diagnostics.append(
+                Diagnostic(
+                    level="warning",
+                    code="unknown_rule_type",
+                    service_id=rule.service_id,
+                    line_no=rule.line_no,
+                    message=f"第 {rule.line_no} 行 [Rule] 使用了未登记的规则类型 `{rule.rule_type}`。",
+                )
             )
         policy_upper = rule.policy.strip().upper()
         if not policy_upper:
-            raise ValidationError(
-                f"[{rule.service_id}] 第 {rule.line_no} 行 [Rule] 缺少有效策略"
-            )
-        if policy_upper not in VALID_LOON_PLUGIN_POLICIES:
-            raise ValidationError(
-                f"[{rule.service_id}] 第 {rule.line_no} 行 [Rule] 使用了 Loon 插件不支持的策略：`{rule.policy}`"
-                f"（插件仅支持 {sorted(VALID_LOON_PLUGIN_POLICIES)}，或省略策略默认使用 DIRECT）"
+            raise ValidationError(f"[{rule.service_id}] 第 {rule.line_no} 行 [Rule] 缺少有效策略")
+        if policy_upper not in BUILTIN_PLUGIN_POLICIES:
+            merged.diagnostics.append(
+                Diagnostic(
+                    level="warning",
+                    code="custom_rule_policy",
+                    service_id=rule.service_id,
+                    line_no=rule.line_no,
+                    message=f"第 {rule.line_no} 行 [Rule] 使用了非内置策略 `{rule.policy}`（插件常用策略为 DIRECT / PROXY / REJECT）。",
+                )
             )
 
-    # 3. 校验 [Rewrite] 条件、动作及参数引用（严格忽略反引号与正则内的字面量）
+    # 3. [Rewrite]
     for rw in merged.rewrites:
         if rw.syntax_version == "v2":
             _validate_condition_syntax(rw.condition, rw.phase, rw.service_id, rw.line_no, "Rewrite")
-            _validate_rewrite_actions(rw.actions, rw.phase, rw.service_id, rw.line_no)
+            _validate_rewrite_actions(rw.actions, rw.phase, rw.service_id, rw.line_no, merged.diagnostics)
             aliases = extract_capture_aliases(rw.condition)
             refs = find_referenced_plugin_vars(rw.condition, capture_aliases=aliases)
             refs += find_referenced_plugin_vars(rw.actions, capture_aliases=aliases)
@@ -590,23 +574,17 @@ def validate_merged(merged: MergedPlugin) -> None:
             refs = find_referenced_plugin_vars(rw.raw_line)
         for ref in refs:
             if ref not in declared_args:
-                raise ValidationError(
-                    f"[{rw.service_id}] 第 {rw.line_no} 行 [Rewrite] 引用了未定义的参数 `${{{ref}}}`"
-                )
+                raise ValidationError(f"[{rw.service_id}] 第 {rw.line_no} 行 [Rewrite] 引用了未定义的参数 `${{{ref}}}`")
 
-    # 4. 校验 [Script] 事件类型、条件、with 选项、对象参数与引用完整性
+    # 4. [Script]
     for sc in merged.scripts:
         if not sc.resolved_script_path:
             raise ValidationError(f"[{sc.service_id}] 第 {sc.line_no} 行 [Script] 缺少脚本路径")
         if sc.syntax_version == "v2":
             if sc.event_type not in VALID_SCRIPT_V2_EVENTS:
-                raise ValidationError(
-                    f"[{sc.service_id}] 第 {sc.line_no} 行 [Script] 使用了不支持的事件类型：`{sc.event_type}`"
-                )
+                raise ValidationError(f"[{sc.service_id}] 第 {sc.line_no} 行 [Script] 不支持的事件类型：`{sc.event_type}`")
             if sc.event_type in ("request", "response"):
-                _validate_condition_syntax(
-                    sc.condition, sc.event_type, sc.service_id, sc.line_no, "Script"
-                )
+                _validate_condition_syntax(sc.condition, sc.event_type, sc.service_id, sc.line_no, "Script")
             _validate_script_v2_with_options(sc.with_options, arg_types, sc.service_id, sc.line_no)
 
             aliases = extract_capture_aliases(sc.condition) if sc.condition else set()
@@ -627,9 +605,7 @@ def validate_merged(merged: MergedPlugin) -> None:
                 refs.extend(find_referenced_plugin_vars(v, capture_aliases=aliases))
             for ref in refs:
                 if ref not in declared_args:
-                    raise ValidationError(
-                        f"[{sc.service_id}] 第 {sc.line_no} 行 [Script] 引用了未定义的参数 `${{{ref}}}`"
-                    )
+                    raise ValidationError(f"[{sc.service_id}] 第 {sc.line_no} 行 [Script] 引用了未定义的参数 `${{{ref}}}`")
         else:
             for k, v in sc.with_options:
                 if k.lower() == "script-path":
@@ -647,16 +623,14 @@ def validate_merged(merged: MergedPlugin) -> None:
                                 f"[{sc.service_id}] 第 {sc.line_no} 行旧版 [Script] `enable=` 引用了未定义的参数 `{{{ref}}}`"
                             )
 
-    # 5. 校验 [MitM] 禁止全局通配符 `*`
+    # 5. [MitM] 禁止全局通配符 `*`
     for mh in merged.mitm_hostnames:
         if mh.domain.strip() == "*":
-            raise ValidationError(
-                f"[{mh.service_id}] 第 {mh.line_no} 行 [MitM] 禁止使用全局通配符 `*` 扩大解密范围"
-            )
+            raise ValidationError(f"[{mh.service_id}] 第 {mh.line_no} 行 [MitM] 禁止使用全局通配符 `*` 扩大解密范围")
 
 
 def validate_rendered_text(rendered: str) -> None:
-    """对最终渲染出的 .plugin 文本进行输出级检查（无重复模块、无空模块、无 #!source）。"""
+    """检查最终渲染的 .plugin 文本无重复模块、无空模块、无 `#!source` 头。"""
     seen_sections: set[str] = set()
     current_section: str | None = None
     current_count = 0
@@ -686,16 +660,3 @@ def validate_rendered_text(rendered: str) -> None:
 
     if current_section is not None and current_count == 0:
         raise ValidationError(f"生成的合集包含空模块：[{current_section}]")
-
-
-def validate_no_secret_leakage(artifacts: dict[str, str], secret_values: list[str]) -> None:
-    """防泄露门禁：确保任何敏感凭据或查询参数值都不会出现在公开生成产物中。"""
-    active_secrets = [s for s in secret_values if s and len(s) >= 4]
-    if not active_secrets:
-        return
-    for name, content in artifacts.items():
-        for secret in active_secrets:
-            if secret in content:
-                raise ValidationError(
-                    f"安全拦截：检测到公开产物 `{name}` 中包含敏感凭据片段，已中止写入（具体内容已脱敏）。"
-                )

@@ -42,18 +42,6 @@ class ValidationError(AggregatorError):
     exit_code: int = 1
 
 
-class LockMismatchError(AggregatorError):
-    """锁定模式或一致性检查检测到差异。"""
-
-    exit_code: int = 3
-
-
-class PublishBlockedError(AggregatorError):
-    """存在私人订阅或敏感内容，阻止公开输出。"""
-
-    exit_code: int = 4
-
-
 @dataclass(slots=True)
 class Diagnostic:
     """构建过程中的诊断消息（警告、冲突、兼容性提示或错误）。"""
@@ -76,7 +64,6 @@ class AggregateMeta:
     homepage: str
     icon: str
     output: str
-    private_output: str = "local/ruleaf/ruleaf.plugin"
     min_loon_version: str = "3.5.1(983)"
     repo_raw_base: str = "https://raw.githubusercontent.com/lineagelin/ruleaf/main"
 
@@ -87,11 +74,9 @@ class SubscriptionItem:
 
     id: str
     name: str
-    source: str = ""
-    source_env: str = ""
+    source: str
     enabled: bool = True
     default_enabled: bool = True
-    private: bool = False
     category: str = "其他"
     author: str = ""
     homepage: str = ""
@@ -115,28 +100,14 @@ class SubscriptionsConfig:
 
 @dataclass(slots=True)
 class FetchedPlugin:
-    """获取到的原始插件内容。
-
-    严格区分：
-    - actual_source：仅在运行时使用的真实来源地址/路径（可能含凭据，绝不写入公开产物）。
-    - display_source：脱敏后的展示地址（用于注释、日志、网站和锁文件）。
-    - resolved_base_url：用于解析相对脚本路径的基准地址（远程为重定向后最终 URL，本地为相对仓库路径）。
-    - source_fingerprint：规范化真实来源的 SHA-256 摘要（用于无泄露地检测来源变更）。
-    """
+    """获取到的原始插件内容。"""
 
     subscription: SubscriptionItem
     source_type: str  # "local" | "remote"
     content: str
     sha256: str
-    resolved_source: str  # 运行时用于相对脚本解析的真实基准地址
+    resolved_source: str  # 本地为相对仓库根路径，远程为去除查询参数后的最终 URL
     display_source: str = ""
-    resolved_base_display: str = ""  # 可安全写入公开锁文件的脱敏基准地址（私人订阅不含路径）
-    cache_base_url: str = ""  # 仅存入本地 .cache 元数据的去 query 基准地址（供离线相对脚本解析）
-    source_fingerprint: str = ""
-    has_sensitive_source: bool = False
-    from_cache: bool = False
-    pending_cache_commit: bool = False
-    proxy_used: bool = False
 
 
 @dataclass(slots=True)
@@ -207,7 +178,7 @@ class ScriptItem:
     script_arg_kind: str  # "none" | "string" | "object"
     script_arg_raw: str
     object_arg_names: list[str]
-    with_options: list[tuple[str, str]]  # 有序 (key, raw_value)
+    with_options: list[tuple[str, str]]
     raw_line: str
     line_no: int
     comments: list[str] = field(default_factory=list)
@@ -249,9 +220,6 @@ class ParsedPlugin:
     resolved_source: str
     sha256: str
     display_source: str = ""
-    resolved_base_display: str = ""
-    source_fingerprint: str = ""
-    has_sensitive_source: bool = False
     metadata: dict[str, str] = field(default_factory=dict)
     raw_metadata_lines: list[str] = field(default_factory=list)
     source_restriction: str | None = None
@@ -271,7 +239,7 @@ class ParsedPlugin:
 
 @dataclass(slots=True)
 class ServiceSummary:
-    """单个服务在合集中的汇总信息（用于报告与网站集成）。"""
+    """单个服务在合集中的汇总信息（用于构建报告与网站数据）。"""
 
     id: str
     name: str
@@ -279,12 +247,11 @@ class ServiceSummary:
     author: str
     homepage: str
     description: str
-    source: str  # 始终为脱敏展示地址，绝不含敏感参数
+    source: str
     source_type: str
     default_enabled: bool
     has_switch: bool
     switch_name: str | None
-    private: bool = False
     control_level: str = "none"  # "full" | "partial" | "none"
     controlled_scripts_count: int = 0
     controlled_rewrites_count: int = 0
@@ -298,12 +265,7 @@ class ServiceSummary:
     mitm_count: int = 0
     static_limitations: list[str] = field(default_factory=list)
     features: list[str] = field(default_factory=list)
-    resolved_scripts: list[str] = field(default_factory=list)  # 脱敏后的脚本展示列表
-    scripts_fingerprint: str = ""  # 真实脚本地址列表的 SHA-256 摘要
-    has_sensitive_runtime_urls: bool = False  # 含运行时凭据（脚本 URL/脚本参数/复写/参数默认值）
-    has_sensitive_source: bool = False
-    source_fingerprint: str = ""
-    resolved_base_display: str = ""
+    resolved_scripts: list[str] = field(default_factory=list)
     sha256: str = ""
     upstream_date: str = ""
     loon_version: str = ""
@@ -331,5 +293,3 @@ class MergedPlugin:
     uncontrollable_services: list[str] = field(default_factory=list)
     deduped_rules_count: int = 0
     deduped_mitm_count: int = 0
-    requires_private_output: bool = False
-    private_reasons: list[str] = field(default_factory=list)

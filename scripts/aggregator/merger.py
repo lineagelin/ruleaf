@@ -1,4 +1,4 @@
-"""多插件合并、服务开关控制策略、相对路径解析、语义安全去重及控制能力报告。"""
+"""多插件合并、服务总开关控制、相对路径解析与语义安全去重。"""
 
 from __future__ import annotations
 
@@ -8,19 +8,7 @@ import urllib.parse
 from pathlib import Path
 
 from .arguments import resolve_arguments
-from .fetcher import (
-    compute_sha256,
-    detect_sensitive_inline_content,
-    extract_sensitive_values_from_legacy_rewrite,
-    extract_sensitive_values_from_rewrite_actions,
-    is_hardcoded_secret_value,
-    is_remote_source,
-    is_sensitive_key_name,
-    redact_private_url_path,
-    sanitize_url,
-    script_url_has_sensitive_parts,
-    url_has_sensitive_parts,
-)
+from .fetcher import is_remote_source, sanitize_url
 from .lexer import scan_loon_segments
 from .models import (
     AggregateMeta,
@@ -30,16 +18,14 @@ from .models import (
     MergedPlugin,
     MitmHostname,
     ParsedPlugin,
-    RewriteItem,
     RuleItem,
-    ScriptItem,
     ServiceSummary,
     SubscriptionItem,
 )
 from .parser import highest_loon_version, unquote
 
 # 仅对明确大小写不敏感的规则类型进行 matcher 小写规范化；
-# 正则（URL-REGEX / DOMAIN-REGEX）、USER-AGENT、PROCESS-NAME 及逻辑组合规则均严格保留原始大小写！
+# 正则（URL-REGEX / DOMAIN-REGEX）、USER-AGENT、PROCESS-NAME 及逻辑组合规则保留原始大小写。
 CASE_INSENSITIVE_RULE_TYPES = {
     "DOMAIN",
     "DOMAIN-SUFFIX",
@@ -92,7 +78,7 @@ def resolve_script_url(
     aggregate: AggregateMeta,
     repo_root: Path,
 ) -> str:
-    """解析脚本相对路径为完整的 HTTPS URL（保留脚本原有运行时参数不破坏脚本功能）。"""
+    """解析脚本相对路径为完整的 HTTPS URL。"""
     raw = script_path.strip()
     lower = raw.lower()
     if lower.startswith("https://") or lower.startswith("http://"):
@@ -113,7 +99,6 @@ def resolve_script_url(
 
 
 def _format_tag_with_service_prefix(tag_raw: str | None, service_name: str, fallback: str) -> str:
-    """为参数 tag 或脚本 tag 添加统一的中文服务名前缀，避免重复前缀。"""
     base = unquote(tag_raw) if tag_raw else fallback
     base = base.strip() or fallback
     if base.startswith(service_name):
@@ -134,7 +119,6 @@ def _format_script_tag_token(text: str) -> str:
 
 
 def _classify_enable_value(raw_val: str | None) -> str:
-    """区分脚本原有的 enable 值类型：none / true / false / dynamic。"""
     if raw_val is None:
         return "none"
     norm = unquote(raw_val).strip().lower()
@@ -146,15 +130,6 @@ def _classify_enable_value(raw_val: str | None) -> str:
 
 
 def _service_has_controllable_items(plugin: ParsedPlugin) -> bool:
-    """判断服务是否包含至少一条可由服务总开关控制的动态条目。
-
-    规则（对应 P2-7 控制表）：
-    - 新版 [Rewrite]：可控
-    - 新版/旧版 [Script]：
-      - 无 enable 或 enable=true：可控
-      - enable=false：保留禁用（不可由总开关意外开启）
-      - enable=${orig}：新版 request/response 可通过 if 条件联动，非 HTTP / 旧版不可联动
-    """
     for rw in plugin.rewrites:
         if rw.syntax_version == "v2":
             return True
@@ -174,7 +149,7 @@ def _service_has_controllable_items(plugin: ParsedPlugin) -> bool:
 
 
 def _enforce_compatibility_guards(plugin: ParsedPlugin) -> None:
-    """检查不支持的模块、来源限制与高影响全局模块白名单。"""
+    """检查 `#!source` 来源限制、未知模块与敏感全局模块白名单。"""
     sid = plugin.subscription.id
 
     if plugin.source_restriction is not None:
@@ -185,7 +160,7 @@ def _enforce_compatibility_guards(plugin: ParsedPlugin) -> None:
     if plugin.unknown_sections:
         names = ", ".join(f"[{name}] (第 {ln} 行)" for name, ln in plugin.unknown_sections)
         raise ConflictError(
-            f"插件 `{sid}` 包含聚合工具不支持的未知配置模块：{names}。为避免静默丢失功能，已终止构建。"
+            f"插件 `{sid}` 包含不支持的未知配置模块：{names}。为避免静默丢失功能，已终止构建。"
         )
 
     allowed = set(plugin.subscription.allow_sections)
@@ -199,12 +174,11 @@ def _enforce_compatibility_guards(plugin: ParsedPlugin) -> None:
         if items and sec_name not in allowed:
             raise ConflictError(
                 f"插件 `{sid}` 包含可能影响全局网络的 [{sec_name}] 配置（{desc}，共 {len(items)} 条）。"
-                f"如需聚合，请在 config/subscriptions.yaml 中为该订阅显式添加 `allow_sections: [{sec_name}]`。"
+                f"如需聚合，请在 config/subscriptions.yaml 中为该订阅添加 `allow_sections: [{sec_name}]`。"
             )
 
 
 def _normalize_matcher_for_rule(rule: RuleItem) -> str:
-    """按规则类型执行语义安全的 matcher 规范化（绝不对正则或大小写敏感规则小写化）。"""
     matcher = rule.matcher.strip()
     if rule.rule_type.upper() in CASE_INSENSITIVE_RULE_TYPES:
         return matcher.lower()
@@ -212,7 +186,6 @@ def _normalize_matcher_for_rule(rule: RuleItem) -> str:
 
 
 def _normalize_rule_key(rule: RuleItem) -> tuple[str, str]:
-    """生成语义安全的规则匹配键。"""
     return (rule.rule_type.upper(), _normalize_matcher_for_rule(rule))
 
 
@@ -230,24 +203,11 @@ def _wildcard_matches(pattern: str, target: str) -> bool:
     return re.match(regex, target.lower()) is not None
 
 
-def _sanitize_homepage(raw: str, *, is_private: bool = False) -> str:
+def _clean_homepage(raw: str) -> str:
     if not raw:
         return ""
-    if is_remote_source(raw):
-        if is_private:
-            return redact_private_url_path(raw)
-        if url_has_sensitive_parts(raw):
-            return sanitize_url(raw)
-    if detect_sensitive_inline_content(raw):
-        return "<redacted>"
-    return raw
-
-
-def _sanitize_metadata_text(raw: str) -> str:
-    if not raw:
-        return ""
-    if detect_sensitive_inline_content(raw):
-        return "<redacted>"
+    if is_remote_source(raw) and "?" in raw:
+        return sanitize_url(raw)
     return raw
 
 
@@ -305,46 +265,33 @@ def merge_plugins(
         sw_name = switch_names[sid]
         static_limits: list[str] = []
         features: list[str] = []
-        raw_resolved_scripts: list[str] = []
-        display_resolved_scripts: list[str] = []
+        resolved_scripts: list[str] = []
         uncontrolled_crons: list[str] = []
         svc_mitm_list: list[str] = [mh.raw for mh in plugin.mitm_hostnames]
-        has_sensitive_runtime_urls = False
 
         # --- [Argument] ---
         svc_arg_count = 0
         if sw_name is not None:
             sw_default = "true" if sub.default_enabled else "false"
-            sw_arg = ArgumentDef(
-                service_id=sid,
-                service_name=sname,
-                orig_name=sw_name,
-                final_name=sw_name,
-                control="switch",
-                values=[sw_default],
-                value_type="boolean",
-                tag=_format_arg_tag_token(f"{sname} · 启用服务"),
-                desc=None,
-                raw_line="",
-                line_no=0,
-                is_generated_switch=True,
+            merged.arguments.append(
+                ArgumentDef(
+                    service_id=sid,
+                    service_name=sname,
+                    orig_name=sw_name,
+                    final_name=sw_name,
+                    control="switch",
+                    values=[sw_default],
+                    value_type="boolean",
+                    tag=_format_arg_tag_token(f"{sname} · 启用服务"),
+                    desc=None,
+                    raw_line="",
+                    line_no=0,
+                    is_generated_switch=True,
+                )
             )
-            merged.arguments.append(sw_arg)
             svc_arg_count += 1
 
         for arg in plugin.arguments:
-            arg_val_has_inline = any(detect_sensitive_inline_content(v) for v in arg.values)
-            arg_key_has_hardcoded = (
-                arg.control != "switch"
-                and is_sensitive_key_name(arg.orig_name)
-                and any(is_hardcoded_secret_value(v) for v in arg.values)
-            )
-            if arg_val_has_inline or arg_key_has_hardcoded:
-                has_sensitive_runtime_urls = True
-                merged.requires_private_output = True
-                reason = f"订阅 `{sid}` 的参数 `{arg.orig_name}` 默认值包含硬编码敏感凭据，仅可输出至私有目录"
-                if reason not in merged.private_reasons:
-                    merged.private_reasons.append(reason)
             display_tag = _format_tag_with_service_prefix(arg.tag, sname, arg.orig_name)
             arg.tag = _format_arg_tag_token(display_tag)
             merged.arguments.append(arg)
@@ -385,7 +332,6 @@ def merge_plugins(
                 )
                 continue
 
-            # 大小写敏感规则若仅大小写不同，绝不去重，仅报告潜在相似规则
             if (
                 rule.rule_type.upper() not in CASE_INSENSITIVE_RULE_TYPES
                 and casefold_key in seen_rules_casefold
@@ -400,7 +346,7 @@ def merge_plugins(
                         line_no=rule.line_no,
                         message=(
                             f"大小写敏感规则 `{rule.rule_type}, {rule.matcher}` 与订阅 `{prev_r.service_id}` 的 "
-                            f"`{prev_r.matcher}` 仅大小写不同，已按安全策略保留两条规则。"
+                            f"`{prev_r.matcher}` 仅大小写不同，已保留两条规则。"
                         ),
                     )
                 )
@@ -461,19 +407,6 @@ def merge_plugins(
             elif rw.syntax_version == "legacy":
                 legacy_rewrite_count += 1
 
-            rw_check_text = f"{rw.condition} {rw.actions}" if rw.syntax_version == "v2" else rw.raw_line
-            rw_action_secrets = (
-                extract_sensitive_values_from_rewrite_actions(rw.actions)
-                if rw.syntax_version == "v2"
-                else extract_sensitive_values_from_legacy_rewrite(rw.raw_line)
-            )
-            if detect_sensitive_inline_content(rw_check_text) or rw_action_secrets:
-                has_sensitive_runtime_urls = True
-                merged.requires_private_output = True
-                reason = f"订阅 `{sid}` 第 {rw.line_no} 行 Rewrite 包含硬编码凭据，仅可输出至私有目录"
-                if reason not in merged.private_reasons:
-                    merged.private_reasons.append(reason)
-
             merged.rewrites.append(rw)
             svc_rewrite_count += 1
 
@@ -493,31 +426,8 @@ def merge_plugins(
             sc.resolved_script_path = resolve_script_url(
                 sc.script_path, plugin, aggregate, repo_root
             )
-            script_url_sensitive = script_url_has_sensitive_parts(sc.resolved_script_path)
-            script_arg_sensitive = bool(
-                sc.script_arg_kind == "string" and detect_sensitive_inline_content(sc.script_arg_raw)
-            )
-            script_opts_sensitive = any(
-                k.lower() != "script-path" and detect_sensitive_inline_content(v)
-                for k, v in sc.with_options
-            )
-            if script_url_sensitive or script_arg_sensitive or script_opts_sensitive:
-                has_sensitive_runtime_urls = True
-                merged.requires_private_output = True
-                reason = f"订阅 `{sid}` 第 {sc.line_no} 行脚本 URL 或参数包含敏感凭据（运行时需保留原参数，仅可输出至私有目录）"
-                if reason not in merged.private_reasons:
-                    merged.private_reasons.append(reason)
-
-            is_priv_sub = bool(sub.private or sub.source_env)
-            if is_priv_sub:
-                safe_script_display = redact_private_url_path(sc.resolved_script_path)
-            elif script_url_sensitive:
-                safe_script_display = sanitize_url(sc.resolved_script_path)
-            else:
-                safe_script_display = sc.resolved_script_path
-            if sc.resolved_script_path not in raw_resolved_scripts:
-                raw_resolved_scripts.append(sc.resolved_script_path)
-                display_resolved_scripts.append(safe_script_display)
+            if sc.resolved_script_path not in resolved_scripts:
+                resolved_scripts.append(sc.resolved_script_path)
 
             if sc.event_type == "cron":
                 svc_cron_count += 1
@@ -531,7 +441,7 @@ def merge_plugins(
                             line_no=sc.line_no,
                             message=(
                                 f"检测到与订阅 `{seen_cron_sigs[cron_sig]}` 相同的定时任务："
-                                f"cron {sc.cron_expr} -> {safe_script_display}"
+                                f"cron {sc.cron_expr} -> {sanitize_url(sc.resolved_script_path)}"
                             ),
                         )
                     )
@@ -570,12 +480,10 @@ def merge_plugins(
                 else:
                     sc.with_options[existing_tag_idx] = (k, _format_arg_tag_token(prefixed_tag))
 
-            # 按 P2-7 控制表统一处理 enable 策略
             enable_val = sc.with_options[existing_enable_idx][1] if existing_enable_idx is not None else None
             enable_kind = _classify_enable_value(enable_val)
 
             if enable_kind == "false":
-                # 明确禁用的上游脚本：保留 enable=false，绝不因服务总开关开启而意外激活
                 sc.intentionally_disabled = True
                 sc.controlled_by_switch = False
                 merged.diagnostics.append(
@@ -602,7 +510,6 @@ def merge_plugins(
                             sc.controlled_by_switch = True
                             controlled_scripts_count += 1
                         else:
-                            # dynamic enable=${orig}
                             if sc.event_type in ("request", "response") and sc.condition:
                                 sc.condition = wrap_condition_with_switch(sc.condition, sw_name)
                                 sc.controlled_by_switch = True
@@ -628,7 +535,6 @@ def merge_plugins(
                                     )
                                 )
                     else:
-                        # 旧版脚本：经 Loon 解析器实测，enable={sw_name} 合法
                         if enable_kind == "none":
                             sc.with_options.append(("enable", f"{{{sw_name}}}"))
                             sc.controlled_by_switch = True
@@ -688,7 +594,6 @@ def merge_plugins(
                 f"[MitM] 解密域名（{len(plugin.mitm_hostnames)} 个：{', '.join(svc_mitm_list)}）为静态配置，运行时关闭服务开关不会移出解密列表"
             )
 
-        # 计算服务运行时控制能力等级：full / partial / none
         total_dynamic = svc_rewrite_count + active_dynamic_scripts_count
         controlled_dynamic = controlled_rewrites_count + controlled_scripts_count
         if sw_name is None or total_dynamic == 0 or controlled_dynamic == 0:
@@ -712,29 +617,9 @@ def merge_plugins(
                 )
             )
 
-        if sub.private or sub.source_env:
-            # private: true 或 source_env 订阅统一进入私有构建流程，绝不写入公开插件路径
-            merged.requires_private_output = True
-            reason = f"订阅 `{sid}` 标记为私人订阅（private/source_env），统一采用私有构建流程"
-            if reason not in merged.private_reasons:
-                merged.private_reasons.append(reason)
-
-        is_priv_svc = bool(sub.private or sub.source_env)
-        author = _sanitize_metadata_text(sub.author or plugin.metadata.get("author", ""))
-        homepage = _sanitize_homepage(
-            sub.homepage or plugin.metadata.get("homepage", ""), is_private=is_priv_svc
-        )
-        description = _sanitize_metadata_text(sub.description or plugin.metadata.get("desc", ""))
-        # 元数据中含敏感凭据时同样触发私有构建保护并脱敏展示
-        if any(
-            detect_sensitive_inline_content(plugin.metadata.get(k, ""))
-            for k in ("author", "desc", "homepage", "name")
-        ):
-            has_sensitive_runtime_urls = True
-            merged.requires_private_output = True
-            reason = f"订阅 `{sid}` 头部元数据包含敏感凭据，仅可输出至私有目录"
-            if reason not in merged.private_reasons:
-                merged.private_reasons.append(reason)
+        author = sub.author or plugin.metadata.get("author", "")
+        homepage = _clean_homepage(sub.homepage or plugin.metadata.get("homepage", ""))
+        description = sub.description or plugin.metadata.get("desc", "")
         if not features:
             if svc_script_count:
                 features.append(f"{svc_script_count} 条脚本")
@@ -756,7 +641,6 @@ def merge_plugins(
                 default_enabled=sub.default_enabled,
                 has_switch=sw_name is not None,
                 switch_name=sw_name,
-                private=sub.private or bool(sub.source_env),
                 control_level=control_level,
                 controlled_scripts_count=controlled_scripts_count,
                 controlled_rewrites_count=controlled_rewrites_count,
@@ -770,12 +654,7 @@ def merge_plugins(
                 mitm_count=len(plugin.mitm_hostnames),
                 static_limitations=static_limits,
                 features=features,
-                resolved_scripts=display_resolved_scripts,
-                scripts_fingerprint=compute_sha256("\n".join(raw_resolved_scripts)),
-                has_sensitive_runtime_urls=has_sensitive_runtime_urls,
-                has_sensitive_source=plugin.has_sensitive_source,
-                source_fingerprint=plugin.source_fingerprint,
-                resolved_base_display=plugin.resolved_base_display,
+                resolved_scripts=resolved_scripts,
                 sha256=plugin.sha256,
                 upstream_date=plugin.metadata.get("date", ""),
                 loon_version=plugin.metadata.get("loon_version", ""),
