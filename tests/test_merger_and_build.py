@@ -465,7 +465,7 @@ subscriptions:
     agg_text = (tmp_path / "loon" / "ruleaf" / "ruleaf.plugin").read_text(encoding="utf-8")
     assert "heyboxEnabled = switch,true,type=boolean,tag=小黑盒 · 启用服务" in agg_text
     assert 'with enable=${heyboxEnabled}, tag="小黑盒获取登录凭证", timeout=10' in agg_text
-    assert 'cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.js", {${heyboxEnabled}}) with enable=${heyboxEnabled}, tag="小黑盒签到", timeout=480' in agg_text
+    assert 'cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.js", {${heyboxEnabled}}) with enable=${heyboxEnabled}, tag="小黑盒签到", timeout=540' in agg_text
     assert 'cron "10 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/ruleaf/ruleaf.js", {${heyboxEnabled}}) with tag="Ruleaf签到汇总", timeout=30' in agg_text
     assert "[MitM]\nhostname = api.xiaoheihe.cn" in agg_text
 

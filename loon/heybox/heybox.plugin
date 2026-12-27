@@ -1,5 +1,5 @@
 #!name = 小黑盒
-#!desc = 每日 00:00 起 5 分钟内随机执行签到，支持多账号与经验、H币变动核对。
+#!desc = 每日 00:00 起 5 分钟内随机执行签到与每日分享任务，支持多账号及经验、H币变动核对。
 #!author = 基于 Cansiny0320 适配 Loon
 #!homepage = https://lineagelin.github.io/ruleaf/#rule/heybox
 #!icon = https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.jpg
@@ -7,7 +7,7 @@
 
 [Script]
 request if ${url} ~= /^https:\/\/api\.xiaoheihe\.cn\/.*([?&]heybox_id=\d+|\/(account|task)\/)/i then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.js") with tag="小黑盒获取登录凭证", timeout=10
-cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.js") with tag="小黑盒签到", timeout=480
+cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.js") with tag="小黑盒签到", timeout=540
 
 [MitM]
 hostname = api.xiaoheihe.cn

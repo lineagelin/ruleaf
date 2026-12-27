@@ -9,6 +9,7 @@ var HB_STORE = "heybox_loon_auth_v1";
 var HB_STATE = "heybox_loon_state_v1";
 var HB_DIGEST = "ruleaf_checkin_heybox_v1";
 var HB_API_BASE = "https://api.xiaoheihe.cn";
+var HB_DATA_BASE = "https://data.xiaoheihe.cn";
 var HB_APP_VERSION = "1.3.402";
 var HB_APP_BUILD = "1155";
 var HB_SHADER_VERSION = "14";
@@ -20,6 +21,9 @@ var HB_NATIVE_REF = "http://api.maxjia.com/";
 var HB_WEB_VERSION = "999.0.4";
 var HB_WEB_ALPHA = "AB45STUVWZEFGJ6CH01D237IXYPQRKLMN89";
 var HB_NONCE_ALPHA = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+var HB_SHARE_IDS = ["1", "19", "31"];
+var HB_SHARE_NAMES = { "1": "分享帖子", "19": "分享游戏", "31": "分享评价" };
+var HB_RSA_N_B64URL = "2YI1cAIik42eeZxvpluq900lOBArzWKgzCEv24Qo9kGh-RiPymW9kwafggb1I_UixZ5iUNJMx8x6BmQkPPFXrwn3xeyXjxhfXJikKqLZX0ym1eKMVeYi8-yUhum_1YOwF7a06JTbVrGvB4gdLSNGApWGkJTl5uFMS3ksUMEhRE8";
 
 var HB_U64_MASK = BigInt("0xffffffffffffffff");
 var HB_IV512 = [
@@ -390,6 +394,271 @@ function hbBase64DecodeAscii(b64) {
     if (c3 >= 0) out += String.fromCharCode(n & 255);
   }
   return out;
+}
+
+function hbRandBytes(n) {
+  var out = new Uint8Array(n);
+  if (typeof crypto !== "undefined" && crypto && typeof crypto.getRandomValues === "function") {
+    crypto.getRandomValues(out);
+    return out;
+  }
+  for (var i = 0; i < n; i++) out[i] = Math.floor(Math.random() * 256);
+  return out;
+}
+
+function hbUuidV4() {
+  var b = hbRandBytes(16);
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  var h = hbBytesToHexLower(b);
+  return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" + h.slice(16, 20) + "-" + h.slice(20);
+}
+
+function hbBase64EncodeBytes(bytes) {
+  var table = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  var out = "";
+  for (var i = 0; i < bytes.length; i += 3) {
+    var b0 = bytes[i];
+    var has1 = i + 1 < bytes.length;
+    var has2 = i + 2 < bytes.length;
+    var b1 = has1 ? bytes[i + 1] : 0;
+    var b2 = has2 ? bytes[i + 2] : 0;
+    var n = (b0 << 16) | (b1 << 8) | b2;
+    out += table.charAt((n >>> 18) & 63);
+    out += table.charAt((n >>> 12) & 63);
+    out += has1 ? table.charAt((n >>> 6) & 63) : "=";
+    out += has2 ? table.charAt(n & 63) : "=";
+  }
+  return out;
+}
+
+function hbBase64ToBytes(b64) {
+  var table = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  var clean = String(b64 || "").replace(/-/g, "+").replace(/_/g, "/").replace(/[^A-Za-z0-9+/=]/g, "");
+  while (clean.length % 4) clean += "=";
+  var out = [];
+  for (var i = 0; i < clean.length; i += 4) {
+    var c0 = table.indexOf(clean.charAt(i));
+    var c1 = table.indexOf(clean.charAt(i + 1));
+    var c2 = clean.charAt(i + 2) === "=" ? -1 : table.indexOf(clean.charAt(i + 2));
+    var c3 = clean.charAt(i + 3) === "=" ? -1 : table.indexOf(clean.charAt(i + 3));
+    if (c0 < 0 || c1 < 0) break;
+    var n = (c0 << 18) | (c1 << 12) | ((c2 >= 0 ? c2 : 0) << 6) | (c3 >= 0 ? c3 : 0);
+    out.push((n >> 16) & 255);
+    if (c2 >= 0) out.push((n >> 8) & 255);
+    if (c3 >= 0) out.push(n & 255);
+  }
+  return new Uint8Array(out);
+}
+
+function hbAndroidBase64(bytes) {
+  var s = hbBase64EncodeBytes(bytes);
+  if (!s) return "";
+  var lines = [];
+  for (var i = 0; i < s.length; i += 76) lines.push(s.slice(i, i + 76));
+  return lines.join("\n") + "\n";
+}
+
+function hbGzipStore(bytes) {
+  var n = bytes.length;
+  if (n > 65535) throw new Error("上报内容过长");
+  var out = new Uint8Array(10 + 5 + n + 8);
+  out.set([0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff], 0);
+  out[10] = 0x01;
+  out[11] = n & 0xff;
+  out[12] = (n >>> 8) & 0xff;
+  var inv = (~n) & 0xffff;
+  out[13] = inv & 0xff;
+  out[14] = (inv >>> 8) & 0xff;
+  out.set(bytes, 15);
+  var crc = hbCrc32(bytes, 0xedb88320);
+  var p = 15 + n;
+  for (var i = 0; i < 4; i++) out[p + i] = (crc >>> (8 * i)) & 0xff;
+  var isize = n >>> 0;
+  for (var j = 0; j < 4; j++) out[p + 4 + j] = (isize >>> (8 * j)) & 0xff;
+  return out;
+}
+
+var HB_AES_SBOX = (function () {
+  function xtime(a) { return ((a << 1) ^ ((a & 0x80) ? 0x1b : 0)) & 0xff; }
+  function mul(a, b) {
+    var p = 0;
+    for (var i = 0; i < 8; i++) {
+      if (b & 1) p ^= a;
+      a = xtime(a);
+      b >>= 1;
+    }
+    return p;
+  }
+  function rotl8(v, n) { return ((v << n) | (v >>> (8 - n))) & 0xff; }
+  function inv(a) {
+    if (!a) return 0;
+    var r = 1;
+    for (var i = 0; i < 254; i++) r = mul(r, a);
+    return r;
+  }
+  var box = [];
+  for (var x = 0; x < 256; x++) {
+    var s = inv(x);
+    box.push((s ^ rotl8(s, 1) ^ rotl8(s, 2) ^ rotl8(s, 3) ^ rotl8(s, 4) ^ 0x63) & 0xff);
+  }
+  return box;
+})();
+
+var HB_AES_RCON = [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0x36];
+
+function hbAesExpandKey(keyBytes) {
+  var w = new Uint8Array(176);
+  w.set(keyBytes, 0);
+  for (var i = 16; i < 176; i += 4) {
+    var t0 = w[i - 4], t1 = w[i - 3], t2 = w[i - 2], t3 = w[i - 1];
+    if (i % 16 === 0) {
+      var tmp = t0;
+      t0 = HB_AES_SBOX[t1] ^ HB_AES_RCON[i / 16 - 1];
+      t1 = HB_AES_SBOX[t2];
+      t2 = HB_AES_SBOX[t3];
+      t3 = HB_AES_SBOX[tmp];
+    }
+    w[i] = w[i - 16] ^ t0;
+    w[i + 1] = w[i - 15] ^ t1;
+    w[i + 2] = w[i - 14] ^ t2;
+    w[i + 3] = w[i - 13] ^ t3;
+  }
+  return w;
+}
+
+function hbAesGfMul(a, b) {
+  var p = 0;
+  for (var i = 0; i < 8; i++) {
+    if (b & 1) p ^= a;
+    var hi = a & 0x80;
+    a = (a << 1) & 0xff;
+    if (hi) a ^= 0x1b;
+    b >>= 1;
+  }
+  return p;
+}
+
+function hbAesEncryptBlock(input, rk) {
+  var s = new Uint8Array(16);
+  s.set(input);
+  for (var i = 0; i < 16; i++) s[i] ^= rk[i];
+  for (var round = 1; round <= 10; round++) {
+    for (var j = 0; j < 16; j++) s[j] = HB_AES_SBOX[s[j]];
+    var t;
+    t = s[1]; s[1] = s[5]; s[5] = s[9]; s[9] = s[13]; s[13] = t;
+    t = s[2]; s[2] = s[10]; s[10] = t; t = s[6]; s[6] = s[14]; s[14] = t;
+    t = s[15]; s[15] = s[11]; s[11] = s[7]; s[7] = s[3]; s[3] = t;
+    if (round !== 10) {
+      for (var c = 0; c < 4; c++) {
+        var i0 = 4 * c;
+        var a0 = s[i0], a1 = s[i0 + 1], a2 = s[i0 + 2], a3 = s[i0 + 3];
+        s[i0] = hbAesGfMul(a0, 2) ^ hbAesGfMul(a1, 3) ^ a2 ^ a3;
+        s[i0 + 1] = a0 ^ hbAesGfMul(a1, 2) ^ hbAesGfMul(a2, 3) ^ a3;
+        s[i0 + 2] = a0 ^ a1 ^ hbAesGfMul(a2, 2) ^ hbAesGfMul(a3, 3);
+        s[i0 + 3] = hbAesGfMul(a0, 3) ^ a1 ^ a2 ^ hbAesGfMul(a3, 2);
+      }
+    }
+    for (var k = 0; k < 16; k++) s[k] ^= rk[round * 16 + k];
+  }
+  return s;
+}
+
+function hbAes128CbcEncrypt(keyBytes, ivBytes, dataBytes) {
+  var rk = hbAesExpandKey(keyBytes);
+  var pad = 16 - (dataBytes.length % 16);
+  var total = dataBytes.length + pad;
+  var out = new Uint8Array(total);
+  var prev = new Uint8Array(ivBytes);
+  var block = new Uint8Array(16);
+  for (var off = 0; off < total; off += 16) {
+    for (var j = 0; j < 16; j++) {
+      var v = (off + j < dataBytes.length) ? dataBytes[off + j] : pad;
+      block[j] = v ^ prev[j];
+    }
+    var enc = hbAesEncryptBlock(block, rk);
+    out.set(enc, off);
+    prev = enc;
+  }
+  return out;
+}
+
+function hbBytesToBigInt(bytes) {
+  var x = BigInt(0);
+  for (var i = 0; i < bytes.length; i++) x = (x << BigInt(8)) | BigInt(bytes[i]);
+  return x;
+}
+
+function hbBigIntToBytes(x, n) {
+  var out = new Uint8Array(n);
+  for (var i = n - 1; i >= 0; i--) {
+    out[i] = Number(x & BigInt(255));
+    x = x >> BigInt(8);
+  }
+  return out;
+}
+
+function hbModPow(base, exp, mod) {
+  var r = BigInt(1);
+  var b = base % mod;
+  var e = exp;
+  while (e > BigInt(0)) {
+    if (e & BigInt(1)) r = (r * b) % mod;
+    b = (b * b) % mod;
+    e = e >> BigInt(1);
+  }
+  return r;
+}
+
+function hbRsaPkcs1Encrypt(msgBytes, customModulusBytes) {
+  var modulusBytes = customModulusBytes || hbBase64ToBytes(HB_RSA_N_B64URL);
+  var k = modulusBytes.length;
+  var psLen = k - msgBytes.length - 3;
+  var ps = new Uint8Array(psLen);
+  var pos = 0;
+  while (pos < psLen) {
+    var chunk = hbRandBytes(Math.min(64, psLen - pos));
+    for (var i = 0; i < chunk.length && pos < psLen; i++) {
+      if (chunk[i] !== 0) ps[pos++] = chunk[i];
+    }
+  }
+  var em = new Uint8Array(k);
+  em[0] = 0x00;
+  em[1] = 0x02;
+  em.set(ps, 2);
+  em[2 + psLen] = 0x00;
+  em.set(msgBytes, 3 + psLen);
+  var c = hbModPow(hbBytesToBigInt(em), BigInt(65537), hbBytesToBigInt(modulusBytes));
+  return hbBigIntToBytes(c, k);
+}
+
+function hbEncryptReport(events, timeStr, fixedAesKeyHex) {
+  var tStr = timeStr ? String(timeStr) : String(Math.floor(Date.now() / 1000));
+  var aesKey = fixedAesKeyHex || hbBytesToHexLower(hbRandBytes(8));
+  var gz = hbGzipStore(hbUtf8Bytes(JSON.stringify({ events: events })));
+  var enc = hbAes128CbcEncrypt(hbUtf8Bytes(aesKey), hbUtf8Bytes("abcdefghijklmnop"), gz);
+  var data = hbAndroidBase64(enc);
+  var key = hbAndroidBase64(hbRsaPkcs1Encrypt(hbUtf8Bytes(aesKey)));
+  return {
+    data: data,
+    key: key,
+    sid: hbMd5(key + tStr) + hbMd5(data),
+    time: tStr
+  };
+}
+
+function hbBuildShareEvent(action, content, sessionId, timeSec) {
+  var addition = {};
+  var ks = Object.keys(content);
+  for (var i = 0; i < ks.length; i++) addition[ks[i]] = content[ks[i]];
+  if (action !== "show") addition.plat = "WechatSession";
+  addition.h_session_id = sessionId;
+  return {
+    type: action === "tap" ? "4" : "3",
+    path: "/share/behavior/" + action,
+    time: String(timeSec),
+    addition: addition
+  };
 }
 
 function hbDecodePkeyUid(pkey) {
@@ -786,6 +1055,76 @@ function hbWebGet(acc, endpoint, extra) {
   return hbHttpGetJson(HB_API_BASE + endpoint + "?" + hbSerializeQuery(params), headers, 15000);
 }
 
+function hbHttpPostJson(url, headers, bodyStr, timeoutMs) {
+  return new Promise(function (resolve) {
+    var opts = {
+      url: url,
+      headers: headers,
+      body: bodyStr,
+      timeout: timeoutMs || 15000,
+      insecure: false,
+      "auto-redirect": false
+    };
+    $httpClient.post(opts, function (error, response, data) {
+      if (error || !response) {
+        resolve({ _http: 0, status: "network_error", msg: "网络异常或请求超时" });
+        return;
+      }
+      var status = Number(response.status || response.statusCode || 0);
+      try {
+        var json = JSON.parse(data);
+        if (!json || typeof json !== "object") {
+          resolve({ _http: status, status: "protocol_error", msg: "非对象JSON响应(" + status + ")" });
+          return;
+        }
+        json._http = status;
+        resolve(json);
+      } catch (e) {
+        if (status === 401 || status === 403) {
+          resolve({ _http: status, status: "relogin", msg: "登录凭证已过期(" + status + ")" });
+        } else if (status === 429) {
+          resolve({ _http: status, status: "rate_limited", msg: "请求过于频繁(429)" });
+        } else {
+          resolve({ _http: status, status: "protocol_error", msg: "非JSON响应(" + status + ")" });
+        }
+      }
+    });
+  });
+}
+
+function hbPostShareReport(acc, event, sessionId) {
+  var payload = hbEncryptReport([event]);
+  var endpoint = "/account/data_report/";
+  var sig = hbSignWeb(endpoint);
+  var params = {
+    app: "heybox",
+    os_type: "web",
+    x_app: "heybox",
+    x_client_type: "web",
+    x_os_type: "Android",
+    x_client_version: HB_APP_VERSION,
+    version: HB_WEB_VERSION,
+    heybox_id: acc.uid,
+    type: "104",
+    time_: payload.time,
+    session_id: sessionId,
+    hkey: sig.hkey,
+    _time: sig._time,
+    nonce: sig.nonce
+  };
+  var headers = {
+    "User-Agent": "Mozilla/5.0 (Linux; Android " + HB_DEFAULT_OS_VER + "; " + HB_DEFAULT_MODEL + "; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.7499.192 Mobile Safari/537.36",
+    "Accept": "application/json, text/plain, */*",
+    "Origin": "https://web.xiaoheihe.cn",
+    "Referer": "https://web.xiaoheihe.cn/",
+    "X-Requested-With": "com.max.xiaoheihe",
+    "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+    "Cookie": "pkey=" + acc.pkey + "; x_xhh_tokenid=" + acc.tokenid + "; x_pkey=" + acc.pkey + "; x_heybox_id=" + acc.uid
+  };
+  var bodyStr = hbSerializeQuery({ data: payload.data, key: payload.key, sid: payload.sid });
+  return hbHttpPostJson(HB_DATA_BASE + endpoint + "?" + hbSerializeQuery(params), headers, bodyStr, 15000);
+}
+
 function hbIsAuthError(j) {
   if (!j || typeof j !== "object") return false;
   if (j._http === 401 || j._http === 403) return true;
@@ -820,15 +1159,20 @@ function hbParseTaskSnapshot(j) {
   var user = j.result.user && typeof j.result.user === "object" ? j.result.user : {};
   var li = user.level_info && typeof user.level_info === "object" ? user.level_info : {};
   var signTaskState = "";
+  var shareStates = { "1": "", "19": "", "31": "" };
   var groups = Array.isArray(j.result.task_list) ? j.result.task_list : [];
   for (var i = 0; i < groups.length; i++) {
     if (!groups[i] || groups[i].title !== "每日任务") continue;
     var tasks = Array.isArray(groups[i].tasks) ? groups[i].tasks : [];
     for (var k = 0; k < tasks.length; k++) {
       var t = tasks[k];
-      if (t && (t.type === "sign" || t.title === "签到")) {
+      if (!t || typeof t !== "object") continue;
+      if (t.type === "sign" || t.title === "签到") {
         signTaskState = String(t.state || "");
-        break;
+      }
+      var tid = String((t.report_extra && t.report_extra.task_id) || "");
+      if (HB_SHARE_NAMES[tid]) {
+        shareStates[tid] = String(t.state || "");
       }
     }
   }
@@ -840,8 +1184,307 @@ function hbParseTaskSnapshot(j) {
     maxExp: isFinite(Number(li.max_exp)) && Number(li.max_exp) > 0 ? Number(li.max_exp) : null,
     coin: isFinite(Number(li.coin)) ? Number(li.coin) : null,
     battery: (user.battery !== undefined && user.battery !== null && isFinite(Number(user.battery))) ? Number(user.battery) : null,
-    signTaskState: signTaskState
+    signTaskState: signTaskState,
+    shareStates: shareStates
   };
+}
+
+function hbPickRandom(arr, maxCount) {
+  if (!Array.isArray(arr) || !arr.length) return null;
+  var limit = maxCount && maxCount > 0 ? Math.min(arr.length, maxCount) : arr.length;
+  return arr[Math.floor(Math.random() * limit)];
+}
+
+function hbShuffleCopy(arr) {
+  var copy = arr.slice();
+  for (var i = copy.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1));
+    var tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
+  }
+  return copy;
+}
+
+function hbExtractGames(node, out, seen) {
+  out = out || [];
+  seen = seen || {};
+  if (!node || typeof node !== "object") return out;
+  if (Array.isArray(node)) {
+    for (var i = 0; i < node.length; i++) hbExtractGames(node[i], out, seen);
+    return out;
+  }
+  if (node.appid && node.h_src) {
+    var aid = String(node.appid);
+    if (!seen[aid]) {
+      seen[aid] = true;
+      out.push({ app_id: aid, h_src: String(node.h_src) });
+    }
+  }
+  var ks = Object.keys(node);
+  for (var k = 0; k < ks.length; k++) hbExtractGames(node[ks[k]], out, seen);
+  return out;
+}
+
+function hbGetRecommendedGames(acc, cache) {
+  if (cache.gamesResult) return Promise.resolve(cache.gamesResult);
+  return hbWebGet(acc, "/game/all_recommend/v2").then(function (res) {
+    if (hbIsAuthError(res)) {
+      cache.gamesResult = { ok: false, authErr: true, riskErr: false, msg: res.msg || "登录凭证已过期" };
+      return cache.gamesResult;
+    }
+    if (hbIsRiskError(res)) {
+      cache.gamesResult = { ok: false, authErr: false, riskErr: true, msg: res.msg || "推荐接口受限" };
+      return cache.gamesResult;
+    }
+    var games = (res && res.status === "ok" && res.result) ? hbExtractGames(res.result, [], {}) : [];
+    if (!games.length) {
+      cache.gamesResult = { ok: false, authErr: false, riskErr: false, msg: "无可用游戏" };
+      return cache.gamesResult;
+    }
+    cache.gamesResult = { ok: true, games: games };
+    return cache.gamesResult;
+  });
+}
+
+function hbSelectShareContent(acc, taskId, cache) {
+  if (taskId === "1") {
+    return hbWebGet(acc, "/bbs/app/feeds", { offset: "0", limit: "20", pull: "1", last_pull: "1" }).then(function (res) {
+      if (hbIsAuthError(res)) return { ok: false, authErr: true, riskErr: false, msg: res.msg || "登录凭证已过期" };
+      if (hbIsRiskError(res)) return { ok: false, authErr: false, riskErr: true, msg: res.msg || "帖子流受限" };
+      var links = (res && res.status === "ok" && res.result && Array.isArray(res.result.links)) ? res.result.links : [];
+      var candidates = [];
+      for (var i = 0; i < links.length; i++) {
+        var it = links[i];
+        if (it && (it.linkid || it.link_id) && it.h_src) candidates.push(it);
+      }
+      var post = hbPickRandom(candidates, 20);
+      if (!post) return { ok: false, authErr: false, riskErr: false, msg: "无可用帖子" };
+      return {
+        ok: true,
+        content: {
+          src: "link",
+          link_id: String(post.linkid || post.link_id),
+          h_src: String(post.h_src)
+        }
+      };
+    });
+  }
+
+  return hbGetRecommendedGames(acc, cache).then(function (gr) {
+    if (!gr.ok) return gr;
+    if (taskId === "19") {
+      var game = hbPickRandom(gr.games, 10);
+      if (!game) return { ok: false, authErr: false, riskErr: false, msg: "无可用游戏" };
+      return {
+        ok: true,
+        content: {
+          src: "game_detail",
+          app_id: game.app_id,
+          h_src: game.h_src
+        }
+      };
+    }
+
+    if (taskId !== "31") {
+      return { ok: false, authErr: false, riskErr: false, msg: "不支持的任务" };
+    }
+
+    var picks = hbShuffleCopy(gr.games.slice(0, 6)).slice(0, 3);
+    function tryGame(idx) {
+      if (idx >= picks.length) {
+        return Promise.resolve({ ok: false, authErr: false, riskErr: false, msg: "无可用评价" });
+      }
+      var g = picks[idx];
+      return hbWebGet(acc, "/bbs/app/link/game/comments", {
+        appid: g.app_id,
+        api_version: "4",
+        offset: "0",
+        limit: "20"
+      }).then(function (cRes) {
+        if (hbIsAuthError(cRes)) return { ok: false, authErr: true, riskErr: false, msg: cRes.msg || "登录凭证已过期" };
+        if (hbIsRiskError(cRes)) return { ok: false, authErr: false, riskErr: true, msg: cRes.msg || "评论接口受限" };
+        var links = (cRes && cRes.status === "ok" && cRes.result && Array.isArray(cRes.result.links)) ? cRes.result.links : [];
+        var reviews = [];
+        for (var i = 0; i < links.length; i++) {
+          var rv = links[i];
+          if (rv && (rv.linkid || rv.link_id) && rv.userid) reviews.push(rv);
+        }
+        var review = hbPickRandom(reviews, 8);
+        if (!review) {
+          if (idx + 1 < picks.length) {
+            return hbSleep(800 + Math.floor(Math.random() * 700)).then(function () { return tryGame(idx + 1); });
+          }
+          return { ok: false, authErr: false, riskErr: false, msg: "无可用评价" };
+        }
+        return hbWebGet(acc, "/game/comment/share_data/", {
+          appid: g.app_id,
+          userid: String(review.userid)
+        }).then(function (dRes) {
+          if (hbIsAuthError(dRes)) return { ok: false, authErr: true, riskErr: false, msg: dRes.msg || "登录凭证已过期" };
+          if (hbIsRiskError(dRes)) return { ok: false, authErr: false, riskErr: true, msg: dRes.msg || "评价分享接口受限" };
+          var lid = dRes && dRes.status === "ok" && dRes.result && dRes.result.comment_detail && dRes.result.comment_detail.linkid;
+          if (lid) {
+            return { ok: true, content: { src: "game_comment", link_id: String(lid) } };
+          }
+          if (idx + 1 < picks.length) {
+            return hbSleep(800 + Math.floor(Math.random() * 700)).then(function () { return tryGame(idx + 1); });
+          }
+          return { ok: false, authErr: false, riskErr: false, msg: "无可用评价" };
+        });
+      });
+    }
+    return tryGame(0);
+  });
+}
+
+function hbPollShareSettle(acc, taskId, getCurSnap, absorbSnap, attempt) {
+  var delays = [2000, 3000, 5000, 8000];
+  if (attempt >= delays.length) return Promise.resolve({ settled: false, authErr: null, riskErr: false });
+  return hbSleep(delays[attempt] + Math.floor(Math.random() * 600)).then(function () {
+    return hbWebGet(acc, "/task/list_v2/");
+  }).then(function (tRes) {
+    if (hbIsAuthError(tRes)) return { settled: false, authErr: tRes.msg || "登录凭证已过期", riskErr: false };
+    if (hbIsRiskError(tRes)) return { settled: false, authErr: null, riskErr: true };
+    var nextSnap = hbParseTaskSnapshot(tRes);
+    if (nextSnap) absorbSnap(nextSnap);
+    var latest = getCurSnap();
+    if (latest && latest.shareStates && latest.shareStates[taskId] === "finish") {
+      return { settled: true, authErr: null, riskErr: false };
+    }
+    return hbPollShareSettle(acc, taskId, getCurSnap, absorbSnap, attempt + 1);
+  });
+}
+
+function hbRunShareTasks(acc, getCurSnap, absorbSnap) {
+  var initSnap = getCurSnap();
+  if (!initSnap || !initSnap.shareStates) {
+    return Promise.resolve({ abortedAuth: null, failed: false, errMsg: "", line: "" });
+  }
+
+  var presentIds = [];
+  for (var i = 0; i < HB_SHARE_IDS.length; i++) {
+    var tid = HB_SHARE_IDS[i];
+    var st = initSnap.shareStates[tid];
+    if (st === "finish" || st === "waiting") presentIds.push(tid);
+  }
+  if (!presentIds.length) {
+    return Promise.resolve({ abortedAuth: null, failed: false, errMsg: "", line: "" });
+  }
+
+  var cache = {};
+  var doneMap = {};
+  var newlyDone = 0;
+  var failedNotes = [];
+  var abortedAuth = null;
+  var abortedRisk = false;
+
+  var chain = Promise.resolve();
+  presentIds.forEach(function (id) {
+    chain = chain.then(function () {
+      if (abortedAuth || abortedRisk) return;
+      var latest = getCurSnap();
+      var curState = latest && latest.shareStates ? latest.shareStates[id] : "";
+      if (curState === "finish") {
+        doneMap[id] = true;
+        return;
+      }
+      if (curState !== "waiting") return;
+
+      return hbSelectShareContent(acc, id, cache).then(function (sel) {
+        if (!sel.ok) {
+          if (sel.authErr) {
+            abortedAuth = sel.msg || "登录凭证已过期";
+            return;
+          }
+          if (sel.riskErr) {
+            failedNotes.push(HB_SHARE_NAMES[id] + "受限");
+            abortedRisk = true;
+            return;
+          }
+          failedNotes.push(HB_SHARE_NAMES[id] + "无素材");
+          return;
+        }
+
+        var sessionId = hbUuidV4();
+        var actions = ["show", "tap", "success"];
+        var reportErr = "";
+        var reportChain = Promise.resolve();
+
+        actions.forEach(function (action) {
+          reportChain = reportChain.then(function () {
+            if (abortedAuth || abortedRisk || reportErr) return;
+            var evt = hbBuildShareEvent(action, sel.content, sessionId, Math.floor(Date.now() / 1000));
+            return hbPostShareReport(acc, evt, sessionId).then(function (rep) {
+              if (hbIsAuthError(rep)) {
+                abortedAuth = rep.msg || "登录凭证已过期";
+                return;
+              }
+              if (hbIsRiskError(rep)) {
+                failedNotes.push(HB_SHARE_NAMES[id] + "受限");
+                abortedRisk = true;
+                return;
+              }
+              if (!rep || rep.status !== "ok") {
+                reportErr = HB_SHARE_NAMES[id] + "上报失败";
+                return;
+              }
+              if (action === "show") return hbSleep(1200 + Math.floor(Math.random() * 1500));
+              if (action === "tap") return hbSleep(2500 + Math.floor(Math.random() * 2000));
+            });
+          });
+        });
+
+        return reportChain.then(function () {
+          if (abortedAuth || abortedRisk) return;
+          if (reportErr) {
+            failedNotes.push(reportErr);
+            return;
+          }
+          return hbPollShareSettle(acc, id, getCurSnap, absorbSnap, 0).then(function (polled) {
+            if (polled.authErr) {
+              abortedAuth = polled.authErr;
+              return;
+            }
+            if (polled.riskErr) {
+              failedNotes.push(HB_SHARE_NAMES[id] + "受限");
+              abortedRisk = true;
+              return;
+            }
+            if (polled.settled) {
+              doneMap[id] = true;
+              newlyDone++;
+            } else {
+              failedNotes.push(HB_SHARE_NAMES[id] + "未结算");
+            }
+          });
+        });
+      });
+    });
+  });
+
+  return chain.then(function () {
+    if (abortedAuth) {
+      return { abortedAuth: abortedAuth, failed: true, errMsg: abortedAuth, line: "" };
+    }
+    var totalTarget = presentIds.length;
+    var totalDone = Object.keys(doneMap).length;
+    var line;
+    if (failedNotes.length === 0 && totalDone === totalTarget) {
+      line = newlyDone === 0
+        ? ("每日分享：今日已完成（" + totalDone + "/" + totalTarget + "）")
+        : ("每日分享：完成 " + totalDone + "/" + totalTarget + " 项");
+    } else {
+      line = "每日分享：完成 " + totalDone + "/" + totalTarget + (failedNotes.length ? ("（" + failedNotes.join("、") + "）") : "");
+    }
+    var hasFail = failedNotes.length > 0 || totalDone < totalTarget;
+    return {
+      abortedAuth: null,
+      failed: hasFail,
+      errMsg: hasFail ? (failedNotes.join("、") || "部分分享任务未完成") : "",
+      line: line
+    };
+  });
 }
 
 function hbExpDelta(before, after) {
@@ -857,13 +1500,17 @@ function hbExpDelta(before, after) {
   return isFinite(delta) && delta >= 0 ? delta : null;
 }
 
-function hbFormatAssetLine(before, after) {
+function hbFormatAssetLine(before, after, expDeltaOverride, expFallback, coinFallback) {
   var cur = after || before;
   if (!cur) return "";
-  var expD = hbExpDelta(before, after);
+  var expD = (expDeltaOverride !== undefined && expDeltaOverride !== null)
+    ? expDeltaOverride
+    : hbExpDelta(before, after);
+  if ((expD === null || expD === 0) && expFallback && expFallback > 0) expD = expFallback;
   var coinD = (before && after && before.coin !== null && after.coin !== null)
     ? Math.round((after.coin - before.coin) * 100) / 100
     : null;
+  if ((coinD === null || coinD <= 0) && coinFallback && coinFallback > 0) coinD = coinFallback;
   var batD = (before && after && before.battery !== null && after.battery !== null)
     ? (after.battery - before.battery)
     : null;
@@ -883,6 +1530,17 @@ function hbFormatAssetLine(before, after) {
     return "资产变动：" + deltas.join(" ") + (bal.length ? ("（" + bal.join("，") + "）") : "");
   }
   return bal.length ? ("当前资产：" + bal.join("，")) : "";
+}
+
+function hbExtractSignRewards(resObj) {
+  var r = (resObj && resObj.result) || {};
+  var pd = (r.popup && r.popup.data) || r;
+  var exp = Number(pd.sign_in_exp || 0);
+  var coin = Number(pd.sign_in_coin || 0);
+  return {
+    exp: isFinite(exp) && exp > 0 ? exp : 0,
+    coin: isFinite(coin) && coin > 0 ? coin : 0
+  };
 }
 
 function hbFormatSignResult(resObj) {
@@ -937,6 +1595,17 @@ function hbRunAccount(acc) {
 
     var snap0 = hbParseTaskSnapshot(task0);
     if (snap0 && snap0.nickname) resolvedNick = snap0.nickname;
+    var curSnap = snap0;
+    var expAcc = 0;
+    function absorbSnap(nextSnap) {
+      if (!nextSnap) return;
+      if (nextSnap.nickname) resolvedNick = nextSnap.nickname;
+      if (curSnap && expAcc !== null) {
+        var stepGain = hbExpDelta(curSnap, nextSnap);
+        expAcc = stepGain === null ? null : (expAcc + stepGain);
+      }
+      curSnap = nextSnap;
+    }
 
     return hbNativeGet(acc, "/task/sign_v4/get_sign_state").then(function (st0) {
       if (hbIsAuthError(st0)) {
@@ -963,91 +1632,146 @@ function hbRunAccount(acc) {
       var alreadySigned = (st0 && st0.status === "ok" && hbSignedToday(st0.result, Date.now())) ||
         (snap0 && snap0.signTaskState === "finish");
 
+      var signPhasePromise;
       if (alreadySigned) {
         var streak0 = st0 && st0.result && st0.result.sign_in_streak;
         lines.push(streak0 && Number(streak0) > 0 ? ("签到：今日已签到（连签" + Number(streak0) + "天）") : "签到：今日已签到");
-        var balLine0 = hbFormatAssetLine(snap0, null);
-        if (balLine0) lines.push(balLine0);
-        return {
-          expired: false,
-          signFailed: false,
-          errMsg: "",
-          nickname: resolvedNick,
-          headline: lines[0].replace(/^签到：/, ""),
-          lines: lines
-        };
-      }
+        signPhasePromise = Promise.resolve({
+          stop: false,
+          confirmed: true,
+          didFreshSign: false,
+          obsExp: 0,
+          obsCoin: 0
+        });
+      } else {
+        signPhasePromise = hbSleep(400 + Math.floor(Math.random() * 400)).then(function () {
+          return hbNativeGet(acc, "/task/sign_v3/sign");
+        }).then(function (sj) {
+          if (hbIsAuthError(sj)) {
+            return {
+              stop: true,
+              result: {
+                expired: true,
+                signFailed: true,
+                errMsg: sj.msg || "登录凭证已过期",
+                nickname: resolvedNick,
+                headline: "登录凭证已过期",
+                lines: ["登录凭证已过期，请打开小黑盒 App 刷新"]
+              }
+            };
+          }
+          if (hbIsRiskError(sj)) {
+            return {
+              stop: true,
+              result: {
+                expired: false,
+                signFailed: true,
+                errMsg: sj.msg || "触发安全验证或风控",
+                nickname: resolvedNick,
+                headline: "触发安全验证",
+                lines: ["签到：触发安全验证或风控，请在 App 内手动完成"]
+              }
+            };
+          }
 
-      return hbSleep(400 + Math.floor(Math.random() * 400)).then(function () {
-        return hbNativeGet(acc, "/task/sign_v3/sign");
-      }).then(function (sj) {
-        if (hbIsAuthError(sj)) {
-          return {
-            expired: true,
-            signFailed: true,
-            errMsg: sj.msg || "登录凭证已过期",
-            nickname: resolvedNick,
-            headline: "登录凭证已过期",
-            lines: ["登录凭证已过期，请打开小黑盒 App 刷新"]
-          };
-        }
-        if (hbIsRiskError(sj)) {
-          return {
-            expired: false,
-            signFailed: true,
-            errMsg: sj.msg || "触发安全验证或风控",
-            nickname: resolvedNick,
-            headline: "触发安全验证",
-            lines: ["签到：触发安全验证或风控，请在 App 内手动完成"]
-          };
-        }
+          if (!sj || sj.status !== "ok") {
+            var em = String((sj && (sj.msg || sj.status)) || "未知错误");
+            lines.push("签到：失败（" + em + "）");
+            var balErr = hbFormatAssetLine(snap0, null);
+            if (balErr) lines.push(balErr);
+            return {
+              stop: true,
+              result: {
+                expired: false,
+                signFailed: true,
+                errMsg: em,
+                nickname: resolvedNick,
+                headline: "签到失败",
+                lines: lines
+              }
+            };
+          }
 
-        if (!sj || sj.status !== "ok") {
-          var em = String((sj && (sj.msg || sj.status)) || "未知错误");
-          lines.push("签到：失败（" + em + "）");
-          var balErr = hbFormatAssetLine(snap0, null);
-          if (balErr) lines.push(balErr);
-          return {
-            expired: false,
-            signFailed: true,
-            errMsg: em,
-            nickname: resolvedNick,
-            headline: "签到失败",
-            lines: lines
-          };
-        }
-
-        var signState = sj.result && String(sj.result.state || "");
-        var settlePromise;
-        if (signState === "ignore") {
-          lines.push("签到：今日已签到");
-          settlePromise = Promise.resolve(true);
-        } else if (signState === "ok") {
-          lines.push(hbFormatSignResult(sj));
-          settlePromise = Promise.resolve(true);
-        } else {
-          settlePromise = hbPollSignState(acc, 0).then(function (polled) {
+          var signState = sj.result && String(sj.result.state || "");
+          var rw0 = hbExtractSignRewards(sj);
+          if (signState === "ignore") {
+            lines.push("签到：今日已签到");
+            return { stop: false, confirmed: true, didFreshSign: false, obsExp: 0, obsCoin: 0 };
+          }
+          if (signState === "ok") {
+            lines.push(hbFormatSignResult(sj));
+            return { stop: false, confirmed: true, didFreshSign: true, obsExp: rw0.exp, obsCoin: rw0.coin };
+          }
+          return hbPollSignState(acc, 0).then(function (polled) {
             if (polled.confirmed) {
               lines.push(hbFormatSignResult(polled.stateObj));
-              return true;
+              var rw1 = hbExtractSignRewards(polled.stateObj);
+              return {
+                stop: false,
+                confirmed: true,
+                didFreshSign: true,
+                obsExp: Math.max(rw0.exp, rw1.exp),
+                obsCoin: Math.max(rw0.coin, rw1.coin)
+              };
             }
             lines.push("签到：已提交，到账确认超时");
-            return false;
+            var balTimeout = hbFormatAssetLine(snap0, null);
+            if (balTimeout) lines.push(balTimeout);
+            return {
+              stop: true,
+              result: {
+                expired: false,
+                signFailed: true,
+                errMsg: "签到到账未确认",
+                nickname: resolvedNick,
+                headline: lines[0].replace(/^签到：/, ""),
+                lines: lines
+              }
+            };
           });
-        }
+        });
+      }
 
-        return settlePromise.then(function (confirmed) {
-          return hbSleep(600).then(function () {
-            return hbWebGet(acc, "/task/list_v2/");
-          }).then(function (task1) {
-            var snap1 = hbParseTaskSnapshot(task1);
-            if (snap1 && snap1.nickname) resolvedNick = snap1.nickname;
-            var assetLine = hbFormatAssetLine(snap0, snap1);
+      return signPhasePromise.then(function (phase) {
+        if (phase.stop) return phase.result;
+
+        return hbRunShareTasks(acc, function () { return curSnap; }, absorbSnap).then(function (shareRes) {
+          if (shareRes.abortedAuth) {
+            return {
+              expired: true,
+              signFailed: true,
+              errMsg: shareRes.abortedAuth,
+              nickname: resolvedNick,
+              headline: "登录凭证已过期",
+              lines: ["登录凭证已过期，请打开小黑盒 App 刷新"]
+            };
+          }
+          if (shareRes.line) lines.push(shareRes.line);
+
+          var finalSnapPromise = (phase.didFreshSign && curSnap === snap0)
+            ? hbSleep(600).then(function () {
+                return hbWebGet(acc, "/task/list_v2/");
+              }).then(function (task1) {
+                var s1 = hbParseTaskSnapshot(task1);
+                if (s1) absorbSnap(s1);
+              })
+            : Promise.resolve();
+
+          return finalSnapPromise.then(function () {
+            var changedSnap = curSnap !== snap0;
+            var assetLine = hbFormatAssetLine(
+              snap0,
+              changedSnap ? curSnap : null,
+              changedSnap ? expAcc : null,
+              phase.didFreshSign ? phase.obsExp : 0,
+              phase.didFreshSign ? phase.obsCoin : 0
+            );
             if (assetLine) lines.push(assetLine);
+            var failed = !phase.confirmed || shareRes.failed;
             return {
               expired: false,
-              signFailed: !confirmed,
-              errMsg: confirmed ? "" : "签到到账未确认",
+              signFailed: failed,
+              errMsg: shareRes.failed ? shareRes.errMsg : (phase.confirmed ? "" : "签到到账未确认"),
               nickname: resolvedNick,
               headline: lines[0] ? lines[0].replace(/^签到：/, "") : "执行完成",
               lines: lines

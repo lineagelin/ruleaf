@@ -44,7 +44,7 @@ cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/rulea
 
 # 小黑盒
 request if ${url} ~= /^https:\/\/api\.xiaoheihe\.cn\/.*([?&]heybox_id=\d+|\/(account|task)\/)/i then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.js") with enable=${heyboxEnabled}, tag="小黑盒获取登录凭证", timeout=10
-cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.js", {${heyboxEnabled}}) with enable=${heyboxEnabled}, tag="小黑盒签到", timeout=480
+cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.js", {${heyboxEnabled}}) with enable=${heyboxEnabled}, tag="小黑盒签到", timeout=540
 
 # Ruleaf
 cron "10 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/ruleaf/ruleaf.js", {${alittleteaEnabled}, ${suntoryEnabled}, ${smzdmEnabled}, ${heyboxEnabled}}) with tag="Ruleaf签到汇总", timeout=30
