@@ -1,0 +1,16 @@
+#!name = 三得利
+#!desc = 每日 00:00 起 5 分钟内随机执行签到，支持多账号、收藏小程序积分任务与积分变动核对。
+#!author = 基于 TG@xzxxn777 适配 Loon
+#!homepage = https://lineagelin.github.io/ruleaf/#rule/suntory
+#!icon = https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/suntory/suntory.jpg
+#!loon_version = 3.5.1(983)
+
+[Argument]
+collectTask = switch,true,type=boolean,tag=收藏小程序积分任务
+
+[Script]
+response if ${url} ~= /^https:\/\/xiaodian\.miyatech\.com\/api\/(user\/member\/info|user\/login\/wx-jc)/i then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/suntory/suntory.js") with tag="三得利获取登录凭证", timeout=10, requires_body=true
+cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/suntory/suntory.js", {${collectTask}}) with tag="三得利签到", timeout=600
+
+[MitM]
+hostname = xiaodian.miyatech.com

@@ -21,6 +21,20 @@ window.RULEAF_AGGREGATE = {
         "使用已有次数补签",
         "分享积分任务"
       ]
+    },
+    {
+      "id": "suntory",
+      "name": "三得利",
+      "category": "签到",
+      "author": "TG@xzxxn777",
+      "homepage": "https://github.com/xzxxn777/Surge/blob/main/Script/SDL/SDL.js",
+      "description": "每日 00:00 起 5 分钟内随机执行签到，支持多账号、收藏小程序积分任务与积分变动核对。",
+      "defaultEnabled": true,
+      "hasSwitch": true,
+      "controlLevel": "full",
+      "features": [
+        "收藏小程序积分任务"
+      ]
     }
   ]
 };

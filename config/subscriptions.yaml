@@ -18,3 +18,12 @@ subscriptions:
     category: 签到
     author: TG@ZenMoFiShi
     homepage: https://github.com/ZenmoFeiShi/Qx/blob/main/alittle_sign.js
+
+  - id: suntory
+    name: 三得利
+    source: loon/suntory/suntory.plugin
+    enabled: true
+    default_enabled: true
+    category: 签到
+    author: TG@xzxxn777
+    homepage: https://github.com/xzxxn777/Surge/blob/main/Script/SDL/SDL.js

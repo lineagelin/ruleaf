@@ -292,6 +292,70 @@ subscriptions:
     assert "autoResign" in js_text and "shareTask" in js_text
 
 
+def test_real_suntory_plugin_compatibility_in_isolated_temp_dir(tmp_path: Path) -> None:
+    """在临时目录中验证真实三得利独立插件的聚合兼容性（与仓库当前 subscriptions.yaml 解耦）。"""
+    standalone_plugin = REPO_ROOT / "loon" / "suntory" / "suntory.plugin"
+    standalone_js = REPO_ROOT / "loon" / "suntory" / "suntory.js"
+    standalone_icon = REPO_ROOT / "loon" / "suntory" / "suntory.jpg"
+    docs_icon = REPO_ROOT / "docs" / "assets" / "suntory.jpg"
+    assert standalone_plugin.is_file() and standalone_js.is_file()
+    assert standalone_icon.is_file() and docs_icon.is_file()
+    assert standalone_icon.read_bytes() == docs_icon.read_bytes()
+
+    (tmp_path / "loon" / "suntory").mkdir(parents=True)
+    (tmp_path / "loon" / "ruleaf").mkdir(parents=True)
+    (tmp_path / "config").mkdir()
+    (tmp_path / "docs").mkdir()
+    shutil.copyfile(standalone_plugin, tmp_path / "loon" / "suntory" / "suntory.plugin")
+    shutil.copyfile(REPO_ROOT / "loon" / "ruleaf" / "ruleaf.png", tmp_path / "loon" / "ruleaf" / "ruleaf.png")
+
+    cfg = tmp_path / "config" / "subscriptions.yaml"
+    cfg.write_text(
+        """version: 1
+aggregate:
+  id: ruleaf
+  name: Ruleaf
+  description: 自用广告过滤、界面精简及自动签到合集。
+  author: LineageLin
+  homepage: https://lineagelin.github.io/ruleaf/#rule/ruleaf
+  output: loon/ruleaf/ruleaf.plugin
+subscriptions:
+  - id: suntory
+    name: 三得利
+    source: loon/suntory/suntory.plugin
+    enabled: true
+    default_enabled: true
+    category: 签到
+    author: TG@xzxxn777
+    homepage: https://github.com/xzxxn777/Surge/blob/main/Script/SDL/SDL.js
+""",
+        encoding="utf-8",
+    )
+    site = tmp_path / "docs" / "aggregate-data.js"
+    report = run_build(config_path=cfg, site_data_path=site, repo_root=tmp_path)
+    assert report["stats"]["enabled_services"] == 1
+    assert report["stats"]["scripts"] == 2
+    assert report["stats"]["cron"] == 1
+
+    agg_text = (tmp_path / "loon" / "ruleaf" / "ruleaf.plugin").read_text(encoding="utf-8")
+    assert "suntoryEnabled = switch,true,type=boolean,tag=三得利 · 启用服务" in agg_text
+    assert "collectTask = switch,true,type=boolean,tag=三得利 · 收藏小程序积分任务" in agg_text
+    assert "{${collectTask}}" in agg_text
+    assert 'with enable=${suntoryEnabled}, tag="三得利获取登录凭证", timeout=10, requires_body=true' in agg_text
+    assert 'with enable=${suntoryEnabled}, tag="三得利签到", timeout=600' in agg_text
+    assert "[MitM]\nhostname = xiaodian.miyatech.com" in agg_text
+
+    js_text = standalone_js.read_text(encoding="utf-8")
+    assert "collectTask" in js_text
+
+    index_text = (REPO_ROOT / "docs" / "index.html").read_text(encoding="utf-8")
+    for line in standalone_plugin.read_text(encoding="utf-8").splitlines():
+        if line.startswith("#!desc = "):
+            suntory_desc = line[len("#!desc = "):].strip()
+            assert f'summary: "{suntory_desc}"' in index_text
+            break
+
+
 def test_github_actions_workflow_is_valid_single_job_auto_commit() -> None:
     wf_text = (REPO_ROOT / ".github" / "workflows" / "build-aggregate.yml").read_text(encoding="utf-8")
     wf = yaml.safe_load(wf_text)
