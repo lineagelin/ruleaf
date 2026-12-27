@@ -35,6 +35,20 @@ window.RULEAF_AGGREGATE = {
       "features": [
         "2 条脚本"
       ]
+    },
+    {
+      "id": "smzdm",
+      "name": "什么值得买",
+      "category": "签到",
+      "author": "enwaiax",
+      "homepage": "https://github.com/enwaiax/smzdm-bot/blob/main/src/smzdm_bot/tasks/checkin.py",
+      "description": "每日 00:00 起 5 分钟内随机执行签到，支持多账号、连签奖励领取与会员经验核对。",
+      "defaultEnabled": true,
+      "hasSwitch": true,
+      "controlLevel": "full",
+      "features": [
+        "2 条脚本"
+      ]
     }
   ]
 };

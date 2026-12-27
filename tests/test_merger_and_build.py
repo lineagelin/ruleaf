@@ -355,6 +355,65 @@ subscriptions:
             break
 
 
+def test_real_smzdm_plugin_compatibility_in_isolated_temp_dir(tmp_path: Path) -> None:
+    """在临时目录中验证真实什么值得买独立插件的聚合兼容性（与仓库当前 subscriptions.yaml 解耦）。"""
+    standalone_plugin = REPO_ROOT / "loon" / "smzdm" / "smzdm.plugin"
+    standalone_js = REPO_ROOT / "loon" / "smzdm" / "smzdm.js"
+    standalone_icon = REPO_ROOT / "loon" / "smzdm" / "smzdm.jpg"
+    docs_icon = REPO_ROOT / "docs" / "assets" / "smzdm.jpg"
+    assert standalone_plugin.is_file() and standalone_js.is_file()
+    assert standalone_icon.is_file() and docs_icon.is_file()
+    assert standalone_icon.read_bytes() == docs_icon.read_bytes()
+
+    (tmp_path / "loon" / "smzdm").mkdir(parents=True)
+    (tmp_path / "loon" / "ruleaf").mkdir(parents=True)
+    (tmp_path / "config").mkdir()
+    (tmp_path / "docs").mkdir()
+    shutil.copyfile(standalone_plugin, tmp_path / "loon" / "smzdm" / "smzdm.plugin")
+    shutil.copyfile(REPO_ROOT / "loon" / "ruleaf" / "ruleaf.png", tmp_path / "loon" / "ruleaf" / "ruleaf.png")
+
+    cfg = tmp_path / "config" / "subscriptions.yaml"
+    cfg.write_text(
+        """version: 1
+aggregate:
+  id: ruleaf
+  name: Ruleaf
+  description: 自用广告过滤、界面精简及自动签到合集。
+  author: LineageLin
+  homepage: https://lineagelin.github.io/ruleaf/#rule/ruleaf
+  output: loon/ruleaf/ruleaf.plugin
+subscriptions:
+  - id: smzdm
+    name: 什么值得买
+    source: loon/smzdm/smzdm.plugin
+    enabled: true
+    default_enabled: true
+    category: 签到
+    author: enwaiax
+    homepage: https://github.com/enwaiax/smzdm-bot/blob/main/src/smzdm_bot/tasks/checkin.py
+""",
+        encoding="utf-8",
+    )
+    site = tmp_path / "docs" / "aggregate-data.js"
+    report = run_build(config_path=cfg, site_data_path=site, repo_root=tmp_path)
+    assert report["stats"]["enabled_services"] == 1
+    assert report["stats"]["scripts"] == 2
+    assert report["stats"]["cron"] == 1
+
+    agg_text = (tmp_path / "loon" / "ruleaf" / "ruleaf.plugin").read_text(encoding="utf-8")
+    assert "smzdmEnabled = switch,true,type=boolean,tag=什么值得买 · 启用服务" in agg_text
+    assert 'with enable=${smzdmEnabled}, tag="什么值得买获取登录凭证", timeout=10, requires_body=true' in agg_text
+    assert 'cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/smzdm/smzdm.js") with enable=${smzdmEnabled}, tag="什么值得买签到", timeout=600' in agg_text
+    assert "[MitM]\nhostname = user-api.smzdm.com" in agg_text
+
+    index_text = (REPO_ROOT / "docs" / "index.html").read_text(encoding="utf-8")
+    for line in standalone_plugin.read_text(encoding="utf-8").splitlines():
+        if line.startswith("#!desc = "):
+            smzdm_desc = line[len("#!desc = "):].strip()
+            assert f'summary: "{smzdm_desc}"' in index_text
+            break
+
+
 def test_github_actions_workflow_is_valid_single_job_auto_commit() -> None:
     wf_text = (REPO_ROOT / ".github" / "workflows" / "build-aggregate.yml").read_text(encoding="utf-8")
     wf = yaml.safe_load(wf_text)

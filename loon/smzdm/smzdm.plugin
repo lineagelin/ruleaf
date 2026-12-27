@@ -1,0 +1,13 @@
+#!name = 什么值得买
+#!desc = 每日 00:00 起 5 分钟内随机执行签到，支持多账号、连签奖励领取与会员经验核对。
+#!author = 基于 enwaiax 适配 Loon
+#!homepage = https://lineagelin.github.io/ruleaf/#rule/smzdm
+#!icon = https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/smzdm/smzdm.jpg
+#!loon_version = 3.5.1(983)
+
+[Script]
+response if ${url} ~= /^https:\/\/user-api\.smzdm\.com\/(vip|checkin(\/show_view_v2)?|task\/list_v2)(\?|$)/i then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/smzdm/smzdm.js") with tag="什么值得买获取登录凭证", timeout=10, requires_body=true
+cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/smzdm/smzdm.js") with tag="什么值得买签到", timeout=600
+
+[MitM]
+hostname = user-api.smzdm.com

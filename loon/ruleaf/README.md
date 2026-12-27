@@ -18,6 +18,7 @@
 |---|---|---|---|---|---|
 | 1点点 | `alittletea` | 签到 | 开启（`alittleteaEnabled`） | [TG@ZenMoFiShi](https://github.com/ZenmoFeiShi/Qx/blob/main/alittle_sign.js) | `[MitM]` 解密域名（`crmapi.alittle-group.cn`）无法动态关闭 |
 | 三得利 | `suntory` | 签到 | 开启（`suntoryEnabled`） | [TG@xzxxn777](https://github.com/xzxxn777/Surge/blob/main/Script/SDL/SDL.js) | `[MitM]` 解密域名（`xiaodian.miyatech.com`）无法动态关闭 |
+| 什么值得买 | `smzdm` | 签到 | 开启（`smzdmEnabled`） | [enwaiax](https://github.com/enwaiax/smzdm-bot/blob/main/src/smzdm_bot/tasks/checkin.py) | `[MitM]` 解密域名（`user-api.smzdm.com`）无法动态关闭 |
 
 ## 服务开关说明
 

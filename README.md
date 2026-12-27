@@ -39,6 +39,7 @@
 |---|---|---|
 | [1点点](loon/alittletea/README.md) | [`loon/alittletea/`](loon/alittletea/) | 「1点点 alittleTea+」小程序每日签到，支持连签奖励核对、使用已有次数补签、订阅保持与分享积分任务。获取 `openid` 和 `unionid` 后可自动刷新登录凭证。 |
 | [三得利](loon/suntory/README.md) | [`loon/suntory/`](loon/suntory/) | 「逢三得利吧」小程序每日签到，支持多账号与积分变动核对。登录态过期时重新打开一次小程序即可自动更新凭证。 |
+| [什么值得买](loon/smzdm/README.md) | [`loon/smzdm/`](loon/smzdm/) | 「什么值得买」App 每日签到，支持多账号、连签奖励领取与会员经验核对。登录态过期时重新打开一次 App 进入「我的」页面即可自动更新凭证。 |
 
 ## 合集自动聚合
 

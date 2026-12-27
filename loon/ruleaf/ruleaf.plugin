@@ -11,6 +11,7 @@
 # 包含服务与上游署名：
 # - 1点点 (alittletea) | 作者：TG@ZenMoFiShi | 来源：https://github.com/ZenmoFeiShi/Qx/blob/main/alittle_sign.js
 # - 三得利 (suntory) | 作者：TG@xzxxn777 | 来源：https://github.com/xzxxn777/Surge/blob/main/Script/SDL/SDL.js
+# - 什么值得买 (smzdm) | 作者：enwaiax | 来源：https://github.com/enwaiax/smzdm-bot/blob/main/src/smzdm_bot/tasks/checkin.py
 
 [Argument]
 # 1点点
@@ -21,6 +22,9 @@ shareTask = switch,true,type=boolean,tag=1点点 · 分享积分任务
 # 三得利
 suntoryEnabled = switch,true,type=boolean,tag=三得利 · 启用服务
 
+# 什么值得买
+smzdmEnabled = switch,true,type=boolean,tag=什么值得买 · 启用服务
+
 [Script]
 # 1点点
 request if ${url} ~= /^https:\/\/crmapi\.alittle-group\.cn\//i then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/alittletea/alittletea.js") with enable=${alittleteaEnabled}, tag="1点点获取登录凭证", timeout=10, requires_body=true
@@ -30,5 +34,9 @@ cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/rulea
 response if ${url} ~= /^https:\/\/xiaodian\.miyatech\.com\/api\/(user\/member\/info|user\/login\/wx-jc)/i then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/suntory/suntory.js") with enable=${suntoryEnabled}, tag="三得利获取登录凭证", timeout=10, requires_body=true
 cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/suntory/suntory.js") with enable=${suntoryEnabled}, tag="三得利签到", timeout=600
 
+# 什么值得买
+response if ${url} ~= /^https:\/\/user-api\.smzdm\.com\/(vip|checkin(\/show_view_v2)?|task\/list_v2)(\?|$)/i then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/smzdm/smzdm.js") with enable=${smzdmEnabled}, tag="什么值得买获取登录凭证", timeout=10, requires_body=true
+cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/smzdm/smzdm.js") with enable=${smzdmEnabled}, tag="什么值得买签到", timeout=600
+
 [MitM]
-hostname = crmapi.alittle-group.cn, xiaodian.miyatech.com
+hostname = crmapi.alittle-group.cn, xiaodian.miyatech.com, user-api.smzdm.com
