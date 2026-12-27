@@ -1,6 +1,6 @@
 # 什么值得买
 
-[插件配置](smzdm.plugin) · [脚本](smzdm.js) · [原作者 enwaiax 的签到脚本](https://github.com/enwaiax/smzdm-bot/blob/main/src/smzdm_bot/tasks/checkin.py)
+[插件配置](smzdm.plugin) · [脚本](smzdm.js) · [上游 `enwaiax/smzdm-bot`](https://github.com/enwaiax/smzdm-bot/blob/main/src/smzdm_bot/tasks/checkin.py) · [参考 `hex-ci/smzdm_script`](https://github.com/hex-ci/smzdm_script/blob/main/smzdm_checkin.js)
 
 适用于 Loon 3.5.1 (983) 及以上，支持多账号。
 

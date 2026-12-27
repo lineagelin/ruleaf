@@ -19,6 +19,7 @@ from .models import (
     MitmHostname,
     ParsedPlugin,
     RuleItem,
+    ScriptItem,
     ServiceSummary,
     SubscriptionItem,
 )
@@ -257,6 +258,7 @@ def merge_plugins(
     seen_mitm_raw: dict[str, MitmHostname] = {}
     included_mitm: list[MitmHostname] = []
     excluded_mitm: list[MitmHostname] = []
+    builtin_checkin_switches: list[str] = []
 
     for plugin in plugins:
         sub = plugin.subscription
@@ -421,6 +423,12 @@ def merge_plugins(
         controlled_scripts_count = 0
         active_dynamic_scripts_count = 0
         preserved_enable_count = 0
+        is_builtin_checkin = (
+            plugin.source_type == "local"
+            and sub.category.strip() == "签到"
+            and sw_name is not None
+        )
+        has_merged_checkin_cron = False
 
         for sc in plugin.scripts:
             sc.resolved_script_path = resolve_script_url(
@@ -564,8 +572,34 @@ def merge_plugins(
                                 )
                             )
 
+            if (
+                is_builtin_checkin
+                and not sc.intentionally_disabled
+                and sc.syntax_version == "v2"
+                and sc.event_type == "cron"
+                and sc.controlled_by_switch
+                and sw_name is not None
+            ):
+                if sc.script_arg_kind == "string":
+                    raise ConflictError(
+                        f"本地内置签到插件 `{sid}` 第 {sc.line_no} 行定时脚本使用了非对象字符串参数，"
+                        f"无法安全注入合并推送标识 `${{{sw_name}}}`。"
+                    )
+                if sc.script_arg_kind == "none":
+                    sc.script_arg_kind = "object"
+                    sc.object_arg_names = [sw_name]
+                    sc.script_arg_raw = f"{{${{{sw_name}}}}}"
+                elif sc.script_arg_kind == "object":
+                    if sw_name not in sc.object_arg_names:
+                        sc.object_arg_names.append(sw_name)
+                    sc.script_arg_raw = "{" + ", ".join(f"${{{n}}}" for n in sc.object_arg_names) + "}"
+                has_merged_checkin_cron = True
+
             merged.scripts.append(sc)
             svc_script_count += 1
+
+        if has_merged_checkin_cron and sw_name is not None and sw_name not in builtin_checkin_switches:
+            builtin_checkin_switches.append(sw_name)
 
         if preserved_enable_count:
             static_limits.append(
@@ -659,6 +693,32 @@ def merge_plugins(
                 upstream_date=plugin.metadata.get("date", ""),
                 loon_version=plugin.metadata.get("loon_version", ""),
                 commit=sub.commit,
+            )
+        )
+
+    if builtin_checkin_switches:
+        summary_script_url = f"{aggregate.repo_raw_base.rstrip('/')}/loon/{aggregate.id}/{aggregate.id}.js"
+        summary_obj_raw = "{" + ", ".join(f"${{{sw}}}" for sw in builtin_checkin_switches) + "}"
+        merged.scripts.append(
+            ScriptItem(
+                service_id=aggregate.id,
+                service_name=aggregate.name,
+                syntax_version="v2",
+                event_type="cron",
+                condition="",
+                cron_expr='"10 0 * * *"',
+                pattern="",
+                script_path=summary_script_url,
+                resolved_script_path=summary_script_url,
+                script_arg_kind="object",
+                script_arg_raw=summary_obj_raw,
+                object_arg_names=list(builtin_checkin_switches),
+                with_options=[
+                    ("tag", _format_script_tag_token(f"{aggregate.name}签到汇总")),
+                    ("timeout", "30"),
+                ],
+                raw_line="",
+                line_no=0,
             )
         )
 

@@ -6,6 +6,7 @@
 var SD_NAME = "三得利";
 var SD_STORE = "suntory_loon_auth_v1";
 var SD_STATE = "suntory_loon_state_v1";
+var SD_DIGEST = "ruleaf_checkin_suntory_v1";
 var SD_API_BASE = "https://xiaodian.miyatech.com/api";
 var SD_WX_APP_ID = "wxb33ed03c6c715482";
 var SD_MINIAPP_ID = 159;
@@ -47,6 +48,53 @@ function sdMaskPhone(m) {
 
 function sdSleep(ms) {
   return new Promise(function (resolve) { setTimeout(resolve, ms); });
+}
+
+function sdPad(n) { return n < 10 ? "0" + n : String(n); }
+
+function sdLocalYmd() {
+  var d = new Date();
+  return d.getFullYear() + "-" + sdPad(d.getMonth() + 1) + "-" + sdPad(d.getDate());
+}
+
+function sdParseQuery(str) {
+  var out = {};
+  if (!str) return out;
+  var parts = String(str).split("&");
+  for (var i = 0; i < parts.length; i++) {
+    if (!parts[i]) continue;
+    var eq = parts[i].indexOf("=");
+    var k = eq >= 0 ? parts[i].slice(0, eq) : parts[i];
+    var v = eq >= 0 ? parts[i].slice(eq + 1) : "";
+    try { k = decodeURIComponent(k.replace(/\+/g, " ")); v = decodeURIComponent(v.replace(/\+/g, " ")); } catch (e) {}
+    out[k] = v;
+  }
+  return out;
+}
+
+function sdInRuleaf() {
+  if (typeof $argument === "undefined" || !$argument) return false;
+  var params = typeof $argument === "string" ? sdParseQuery($argument) : $argument;
+  return !!(params && params.suntoryEnabled !== undefined && params.suntoryEnabled !== null && params.suntoryEnabled !== "");
+}
+
+function sdStripSignPrefix(line) {
+  return String(line || "").replace(/^签到：/, "");
+}
+
+function sdFinishNotify(inRuleaf, ok, title, subtitle, body, summary, detailLines) {
+  sdSet(SD_DIGEST, {
+    id: "suntory",
+    name: SD_NAME,
+    date: sdLocalYmd(),
+    updatedAt: Date.now(),
+    ok: !!ok,
+    summary: String(summary || subtitle || ""),
+    lines: Array.isArray(detailLines) ? detailLines : []
+  });
+  if (!inRuleaf) {
+    $notification.post(title, subtitle, body);
+  }
 }
 
 function sdBareToken(raw) {
@@ -461,11 +509,14 @@ function sdMain() {
     $done();
   }
 
+  var inRuleaf = sdInRuleaf();
   var store = sdLoadStore();
   var accounts = store.accounts;
 
   if (!accounts.length) {
-    $notification.post(SD_NAME, "未获取到 Cookie", "请确认已启用插件脚本并开启 MitM，打开微信「逢三得利吧」小程序进入我的页面后再运行");
+    var noCookieBody = "请确认已启用插件脚本并开启 MitM，打开微信「逢三得利吧」小程序进入我的页面后再运行";
+    sdFinishNotify(inRuleaf, false, SD_NAME, "未获取到 Cookie", noCookieBody, "未获取到 Cookie，请打开小程序获取", []);
+    console.log("[" + SD_NAME + "] 未获取到 Cookie" + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
     finish();
     return;
   }
@@ -496,11 +547,13 @@ function sdMain() {
       var only = results[0];
       var tag = sdAccountLabel(only.acc, 0);
       if (only.res.expired) {
-        $notification.post(SD_NAME + " · " + tag, "登录态校验失败", (only.res.errMsg || "登录凭证已过期") + "；请打开一次「逢三得利吧」小程序刷新 Cookie");
+        var expBody = (only.res.errMsg || "登录凭证已过期") + "；请打开一次「逢三得利吧」小程序刷新 Cookie";
+        sdFinishNotify(inRuleaf, false, SD_NAME + " · " + tag, "登录态校验失败", expBody, "[" + tag + "] 登录凭证已过期，请打开小程序刷新", []);
       } else {
-        $notification.post(SD_NAME + " · " + tag, only.res.headline, only.res.lines.join("\n"));
+        var compactSingle = "[" + tag + "] " + only.res.lines.map(sdStripSignPrefix).join("；");
+        sdFinishNotify(inRuleaf, !only.res.signFailed, SD_NAME + " · " + tag, only.res.headline, only.res.lines.join("\n"), compactSingle, []);
       }
-      console.log("[" + SD_NAME + "] 完成 [" + tag + "] " + only.res.lines.join("；"));
+      console.log("[" + SD_NAME + "] 完成 [" + tag + "] " + only.res.lines.join("；") + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
       sdSet(SD_STATE, Object.assign(sdGet(SD_STATE, {}) || {}, {
         lastRun: Date.now(),
         accountCount: 1,
@@ -513,22 +566,27 @@ function sdMain() {
     var okCount = 0;
     var expCount = 0;
     var bodyLines = [];
+    var digestLines = [];
     for (var i = 0; i < results.length; i++) {
       var item = results[i];
       var label = sdAccountLabel(item.acc, item.idx);
       if (item.res.expired) {
         expCount++;
-        bodyLines.push("[" + label + "] 登录凭证已过期，请打开小程序刷新");
+        var expLine = "[" + label + "] 登录凭证已过期，请打开小程序刷新";
+        bodyLines.push(expLine);
+        digestLines.push(expLine);
       } else {
         if (!item.res.signFailed) okCount++;
         bodyLines.push("[" + label + "] " + item.res.lines.join("；"));
+        digestLines.push("[" + label + "] " + item.res.lines.map(sdStripSignPrefix).join("；"));
       }
     }
     var subtitle = expCount > 0
       ? ("完成 " + okCount + "/" + results.length + "（" + expCount + " 个凭证过期）")
       : ("完成 " + okCount + "/" + results.length + " 个账号");
-    $notification.post(SD_NAME + " · 共 " + results.length + " 个账号", subtitle, bodyLines.join("\n"));
-    console.log("[" + SD_NAME + "] 多账号完成：" + subtitle);
+    var allOk = expCount === 0 && okCount === results.length;
+    sdFinishNotify(inRuleaf, allOk, SD_NAME + " · 共 " + results.length + " 个账号", subtitle, bodyLines.join("\n"), subtitle, digestLines);
+    console.log("[" + SD_NAME + "] 多账号完成：" + subtitle + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
     for (var k = 0; k < bodyLines.length; k++) {
       console.log("[" + SD_NAME + "] " + bodyLines[k]);
     }
@@ -539,7 +597,9 @@ function sdMain() {
     }));
     finish();
   }).catch(function (e) {
-    $notification.post(SD_NAME, "脚本异常", String((e && e.message) || e).slice(0, 100));
+    var errMsg = String((e && e.message) || e).slice(0, 100);
+    sdFinishNotify(inRuleaf, false, SD_NAME, "脚本异常", errMsg, "脚本异常：" + errMsg, []);
+    console.log("[" + SD_NAME + "] 脚本异常：" + errMsg + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
     finish();
   });
 }
@@ -558,7 +618,8 @@ function sdMain() {
         console.log("[" + SD_NAME + "] 计划开始 " + new Date(now.getTime() + delay).toTimeString().slice(0, 8));
         setTimeout(function () {
           try { sdMain(); } catch (e) {
-            $notification.post(SD_NAME, "运行异常", String(e));
+            var errTxt = String(e);
+            sdFinishNotify(sdInRuleaf(), false, SD_NAME, "运行异常", errTxt, "运行异常：" + errTxt.slice(0, 80), []);
             $done();
           }
         }, delay);
@@ -568,7 +629,11 @@ function sdMain() {
     if (typeof $response !== "undefined" || (typeof $request !== "undefined" && $request)) {
       try { $done({}); } catch (e2) {}
     } else {
-      try { $notification.post(SD_NAME, "运行异常", String(e)); $done(); } catch (e3) {}
+      try {
+        var topErr = String(e);
+        sdFinishNotify(sdInRuleaf(), false, SD_NAME, "运行异常", topErr, "运行异常：" + topErr.slice(0, 80), []);
+        $done();
+      } catch (e3) {}
     }
   }
 })();

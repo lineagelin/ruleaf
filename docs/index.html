@@ -406,6 +406,7 @@
         steps: [
           "先停用已包含的独立插件，避免重复执行。",
           "导入后，在 Loon 的插件设置中选择要启用的服务和功能。",
+          "内置签到服务在每日 00:00 起随机执行，签到结果于 00:10 合并推送。",
           "关闭服务开关后，静态规则和 MitM 域名仍会保留。"
         ],
         source: "https://github.com/lineagelin/ruleaf/blob/main/loon/ruleaf/README.md",
@@ -456,6 +457,20 @@
         ],
         source: "https://github.com/enwaiax/smzdm-bot/blob/main/src/smzdm_bot/tasks/checkin.py",
         author: "基于 enwaiax 适配 Loon"
+      },
+      {
+        id: "heybox",
+        name: "小黑盒",
+        terms: "小黑盒签到 HeyBox XiaoHeiHe 游戏 H币 多账号",
+        summary: "每日 00:00 起 5 分钟内随机执行签到，支持多账号与经验、H币变动核对。",
+        version: "3.5.1 (983)",
+        steps: [
+          "导入并启用插件，开启 MitM（仅匹配 `api.xiaoheihe.cn`）。",
+          "打开「小黑盒」App 进入首页或「我 → 我的任务」页面，收到「账号已添加」或「Cookie 已更新」通知即完成凭证保存；切换账号重复此步即可添加多账号。",
+          "所有签名均在 Loon 本地离线计算；凭证过期后使用对应账号重新打开一次 App 即可自动刷新。"
+        ],
+        source: "https://github.com/Cansiny0320/heybox-daily/blob/main/src/tasks.ts",
+        author: "基于 Cansiny0320 适配 Loon"
       }
     ];
 

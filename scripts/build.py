@@ -151,7 +151,7 @@ def run_build(
             print(f"[网站] 已同步 {rel_site}")
 
     warnings = [d for d in merged.diagnostics if d.level == "warning"]
-    cron_total = sum(s.cron_count for s in merged.services)
+    cron_total = sum(1 for sc in merged.scripts if sc.event_type == "cron")
 
     print("")
     print("=== 构建统计 ===")

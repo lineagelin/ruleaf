@@ -49,6 +49,20 @@ window.RULEAF_AGGREGATE = {
       "features": [
         "2 条脚本"
       ]
+    },
+    {
+      "id": "heybox",
+      "name": "小黑盒",
+      "category": "签到",
+      "author": "Cansiny0320",
+      "homepage": "https://github.com/Cansiny0320/heybox-daily/blob/main/src/tasks.ts",
+      "description": "每日 00:00 起 5 分钟内随机执行签到，支持多账号与经验、H币变动核对。",
+      "defaultEnabled": true,
+      "hasSwitch": true,
+      "controlLevel": "full",
+      "features": [
+        "2 条脚本"
+      ]
     }
   ]
 };

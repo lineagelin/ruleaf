@@ -10,15 +10,17 @@
 
 - **独立插件**（如 [`loon/alittletea/`](../alittletea/)）：仍可按需单独安装与使用。
 - **合集插件**（`loon/ruleaf/ruleaf.plugin`）：通过单一清单 `config/subscriptions.yaml` 自动合并多个本地和远程 Loon 插件，保留各插件独立 JS 文件与执行逻辑。
+- **内置签到合并推送**：合集内的本地内置签到服务在每日 `00:00` 起随机执行签到后不单独弹窗，统一由 `loon/ruleaf/ruleaf.js` 于 `00:10` 合并推送单条汇总通知（已在设置中关闭开关的服务不会纳入汇总；单独安装独立插件时仍即时推送）。
 - **避免重复安装**：切勿同时启用合集与合集中已包含的独立插件，否则会导致脚本或定时任务重复触发。
 
 ### 当前包含的服务
 
-| 服务 | ID | 分类 | 默认运行时开关 | 原作者 / 来源 | 静态限制 |
+| 服务 | ID | 分类 | 默认运行时开关 | 原作者 / 上游来源 | 静态限制 |
 |---|---|---|---|---|---|
-| 1点点 | `alittletea` | 签到 | 开启（`alittleteaEnabled`） | [TG@ZenMoFiShi](https://github.com/ZenmoFeiShi/Qx/blob/main/alittle_sign.js) | `[MitM]` 解密域名（`crmapi.alittle-group.cn`）无法动态关闭 |
-| 三得利 | `suntory` | 签到 | 开启（`suntoryEnabled`） | [TG@xzxxn777](https://github.com/xzxxn777/Surge/blob/main/Script/SDL/SDL.js) | `[MitM]` 解密域名（`xiaodian.miyatech.com`）无法动态关闭 |
-| 什么值得买 | `smzdm` | 签到 | 开启（`smzdmEnabled`） | [enwaiax](https://github.com/enwaiax/smzdm-bot/blob/main/src/smzdm_bot/tasks/checkin.py) | `[MitM]` 解密域名（`user-api.smzdm.com`）无法动态关闭 |
+| 1点点 | `alittletea` | 签到 | 开启（`alittleteaEnabled`） | [`ZenmoFeiShi/Qx`](https://github.com/ZenmoFeiShi/Qx/blob/main/alittle_sign.js) | `[MitM]` 解密域名（`crmapi.alittle-group.cn`）无法动态关闭 |
+| 三得利 | `suntory` | 签到 | 开启（`suntoryEnabled`） | [`xzxxn777/Surge`](https://github.com/xzxxn777/Surge/blob/main/Script/SDL/SDL.js) | `[MitM]` 解密域名（`xiaodian.miyatech.com`）无法动态关闭 |
+| 什么值得买 | `smzdm` | 签到 | 开启（`smzdmEnabled`） | [`enwaiax/smzdm-bot`](https://github.com/enwaiax/smzdm-bot/blob/main/src/smzdm_bot/tasks/checkin.py)、[`hex-ci/smzdm_script`](https://github.com/hex-ci/smzdm_script/blob/main/smzdm_checkin.js) | `[MitM]` 解密域名（`user-api.smzdm.com`）无法动态关闭 |
+| 小黑盒 | `heybox` | 签到 | 开启（`heyboxEnabled`） | [`Cansiny0320/heybox-daily`](https://github.com/Cansiny0320/heybox-daily/blob/main/src/tasks.ts)、[`huututu939/heybox-checkin`](https://github.com/huututu939/heybox-checkin/blob/main/app/src/main/java/com/heybox/checkin/core/HeyboxSign.kt) | `[MitM]` 解密域名（`api.xiaoheihe.cn`）无法动态关闭 |
 
 ## 服务开关说明
 

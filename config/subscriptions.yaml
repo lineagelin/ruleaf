@@ -36,3 +36,12 @@ subscriptions:
     category: 签到
     author: enwaiax
     homepage: https://github.com/enwaiax/smzdm-bot/blob/main/src/smzdm_bot/tasks/checkin.py
+
+  - id: heybox
+    name: 小黑盒
+    source: loon/heybox/heybox.plugin
+    enabled: true
+    default_enabled: true
+    category: 签到
+    author: Cansiny0320
+    homepage: https://github.com/Cansiny0320/heybox-daily/blob/main/src/tasks.ts

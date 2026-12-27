@@ -7,7 +7,7 @@
 
 [Script]
 response if ${url} ~= /^https:\/\/user-api\.smzdm\.com\/(vip|checkin(\/show_view_v2)?|task\/list_v2)(\?|$)/i then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/smzdm/smzdm.js") with tag="什么值得买获取登录凭证", timeout=10, requires_body=true
-cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/smzdm/smzdm.js") with tag="什么值得买签到", timeout=600
+cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/smzdm/smzdm.js") with tag="什么值得买签到", timeout=480
 
 [MitM]
 hostname = user-api.smzdm.com

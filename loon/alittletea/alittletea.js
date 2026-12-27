@@ -6,6 +6,7 @@
 var AL_NAME = "1点点";
 var AL_STORE = "alittle_loon_auth_v1";
 var AL_STATE = "alittle_loon_state_v1";
+var AL_DIGEST = "ruleaf_checkin_alittletea_v1";
 var AL_API_URL = "https://crmapi.alittle-group.cn/open";
 var AL_APP_ID = "202201129689";
 var AL_KEY = "4645f747025858aa92bdf966eb3d3abc";
@@ -141,16 +142,51 @@ function alWeekKey() {
 function alSleep(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
 
 function alArgs() {
-  var def = { autoResign: true, shareTask: true, shareCap: 100 };
+  var def = { autoResign: true, shareTask: true, shareCap: 100, inRuleaf: false };
   if (typeof $argument === "undefined" || !$argument) return def;
   var params = typeof $argument === "string" ? alParseQuery($argument) : $argument;
-  Object.keys(def).forEach(function (key) {
+  if (params && params.alittleteaEnabled !== undefined && params.alittleteaEnabled !== null && params.alittleteaEnabled !== "") {
+    def.inRuleaf = true;
+  }
+  ["autoResign", "shareTask", "shareCap"].forEach(function (key) {
     var value = params[key];
     if (value == null || value === "") return;
     if (key === "shareCap") def[key] = parseInt(value, 10) || 100;
     else def[key] = value === true || value === "true";
   });
   return def;
+}
+
+function alFinishNotify(inRuleaf, ok, title, subtitle, body, summary, detailLines) {
+  alSet(AL_DIGEST, {
+    id: "alittletea",
+    name: AL_NAME,
+    date: alNowParts().label,
+    updatedAt: Date.now(),
+    ok: !!ok,
+    summary: String(summary || subtitle || ""),
+    lines: Array.isArray(detailLines) ? detailLines : []
+  });
+  if (!inRuleaf) {
+    $notification.post(title, subtitle, body);
+  }
+}
+
+function alCompactDigest(phone, lines) {
+  var out = [];
+  for (var i = 0; i < lines.length; i++) {
+    var line = String(lines[i] || "").trim();
+    if (!line) continue;
+    if (i === 0) {
+      out.push(line.replace(/^签到：/, ""));
+    } else if (/^(积分变动：|当前积分：)/.test(line)) {
+      out.push(line);
+    } else if (/^(补签：成功补|连签奖励：已随签到发放|订阅保持奖励：领取成功|分享积分：完成)/.test(line)) {
+      out.push(line);
+    }
+  }
+  var joined = out.length ? out.join("；") : "执行完成";
+  return phone ? ("[" + phone + "] " + joined) : joined;
 }
 
 function alCapture() {
@@ -509,12 +545,15 @@ function alMain() {
   }
 
   var args = alArgs();
+  var inRuleaf = !!args.inRuleaf;
   var parts = alNowParts();
   var auth = alGet(AL_STORE, {}) || {};
   var lines = [];
 
   if (!auth.token && !(auth.openid && auth.unionid)) {
-    $notification.post(AL_NAME, "未获取到 Cookie", "请确认已启用请求脚本并开启 MitM，打开「1点点 alittleTea+」小程序进入我的页面后再运行");
+    var noCookieBody = "请确认已启用请求脚本并开启 MitM，打开「1点点 alittleTea+」小程序进入我的页面后再运行";
+    alFinishNotify(inRuleaf, false, AL_NAME, "未获取到 Cookie", noCookieBody, "未获取到 Cookie，请打开小程序获取", []);
+    console.log("[" + AL_NAME + "] 未获取到 Cookie" + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
     finish();
     return;
   }
@@ -524,18 +563,23 @@ function alMain() {
 
   pre.then(function (r) {
     if (!r.ok && !c.ctx.token) {
-      $notification.post(AL_NAME, "Cookie 失效且刷新失败", r.errMsg || "请重新打开「1点点 alittleTea+」小程序更新 Cookie");
+      var refMsg = r.errMsg || "请重新打开「1点点 alittleTea+」小程序更新 Cookie";
+      alFinishNotify(inRuleaf, false, AL_NAME, "Cookie 失效且刷新失败", refMsg, "Cookie 失效且刷新失败，请打开小程序更新", []);
+      console.log("[" + AL_NAME + "] Cookie 失效且刷新失败：" + refMsg + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
       finish();
       return null;
     }
     return c.detail().then(function (d0) {
       if (!d0.ok) {
-        $notification.post(AL_NAME, "登录态校验失败", (d0.errMsg || "无效的token") + "；请打开一次「1点点 alittleTea+」小程序刷新 Cookie");
+        var authMsg = d0.errMsg || "无效的token";
+        alFinishNotify(inRuleaf, false, AL_NAME, "登录态校验失败", authMsg + "；请打开一次「1点点 alittleTea+」小程序刷新 Cookie", "登录态校验失败（" + authMsg + "）", []);
+        console.log("[" + AL_NAME + "] 登录态校验失败：" + authMsg + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
         finish();
         return null;
       }
       if (Number(c.ctx.auth.isMember) === 2) {
-        $notification.post(AL_NAME, "非正式会员", "账号尚未开通1点点会员，请先在小程序完成入会");
+        alFinishNotify(inRuleaf, false, AL_NAME, "非正式会员", "账号尚未开通1点点会员，请先在小程序完成入会", "账号尚未开通 1点点会员", []);
+        console.log("[" + AL_NAME + "] 非正式会员" + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
         finish();
         return null;
       }
@@ -554,14 +598,26 @@ function alMain() {
         } else if (fin && typeof fin.bonus === "number") {
           lines.push("当前积分：" + fin.bonus);
         }
-        $notification.post(AL_NAME + " · " + tag, lines[0] ? lines[0].replace(/^签到：/, "") : "执行完成", lines.join("\n"));
-        console.log("[" + AL_NAME + "] 完成 " + lines.join(" | ").slice(0, 300));
+        var signOk = !/^签到：(状态查询失败|失败)/.test(lines[0] || "");
+        var summary = alCompactDigest(phone, lines);
+        alFinishNotify(
+          inRuleaf,
+          signOk,
+          AL_NAME + " · " + tag,
+          lines[0] ? lines[0].replace(/^签到：/, "") : "执行完成",
+          lines.join("\n"),
+          summary,
+          []
+        );
+        console.log("[" + AL_NAME + "] 完成 " + lines.join(" | ").slice(0, 300) + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
         alSet(AL_STATE, Object.assign(alGet(AL_STATE, {}) || {}, { lastRun: Date.now(), lastLines: lines }));
         finish();
       });
     });
   }).catch(function (e) {
-    $notification.post(AL_NAME, "脚本异常", String((e && e.message) || e).slice(0, 100));
+    var errMsg = String((e && e.message) || e).slice(0, 100);
+    alFinishNotify(inRuleaf, false, AL_NAME, "脚本异常", errMsg, "脚本异常：" + errMsg, []);
+    console.log("[" + AL_NAME + "] 脚本异常：" + errMsg + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
     finish();
   });
 }
@@ -580,7 +636,8 @@ function alMain() {
         console.log("[" + AL_NAME + "] 计划开始 " + new Date(now.getTime() + delay).toTimeString().slice(0, 8));
         setTimeout(function () {
           try { alMain(); } catch (e) {
-            $notification.post(AL_NAME, "运行异常", String(e));
+            var errTxt = String(e);
+            alFinishNotify(alArgs().inRuleaf, false, AL_NAME, "运行异常", errTxt, "运行异常：" + errTxt.slice(0, 80), []);
             $done();
           }
         }, delay);
@@ -590,7 +647,11 @@ function alMain() {
     if (typeof $response !== "undefined" || (typeof $request !== "undefined" && $request)) {
       try { $done({}); } catch (e2) {}
     } else {
-      try { $notification.post(AL_NAME, "运行异常", String(e)); $done(); } catch (e3) {}
+      try {
+        var topErr = String(e);
+        alFinishNotify(alArgs().inRuleaf, false, AL_NAME, "运行异常", topErr, "运行异常：" + topErr.slice(0, 80), []);
+        $done();
+      } catch (e3) {}
     }
   }
 })();

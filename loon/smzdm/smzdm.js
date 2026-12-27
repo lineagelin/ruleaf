@@ -1,11 +1,13 @@
 /* 什么值得买 · Loon 脚本
  * 基于 enwaiax 适配 Loon
- * https://github.com/enwaiax/smzdm-bot/blob/main/src/smzdm_bot/tasks/checkin.py
+ * 上游来源：https://github.com/enwaiax/smzdm-bot/blob/main/src/smzdm_bot/tasks/checkin.py
+ * 参考来源：https://github.com/hex-ci/smzdm_script/blob/main/smzdm_checkin.js
  * 配合 smzdm.plugin 使用。支持多账号。
  */
 var SZ_NAME = "什么值得买";
 var SZ_STORE = "smzdm_loon_auth_v1";
 var SZ_STATE = "smzdm_loon_state_v1";
+var SZ_DIGEST = "ruleaf_checkin_smzdm_v1";
 var SZ_API_BASE = "https://user-api.smzdm.com";
 var SZ_TIME_URL = "https://app-api.smzdm.com/get_server_time";
 var SZ_IOS_VERSION = "11.1.92";
@@ -107,6 +109,53 @@ function szHeader(h, name) {
 
 function szSleep(ms) {
   return new Promise(function (resolve) { setTimeout(resolve, ms); });
+}
+
+function szPad(n) { return n < 10 ? "0" + n : String(n); }
+
+function szLocalYmd() {
+  var d = new Date();
+  return d.getFullYear() + "-" + szPad(d.getMonth() + 1) + "-" + szPad(d.getDate());
+}
+
+function szParseQuery(str) {
+  var out = {};
+  if (!str) return out;
+  var parts = String(str).split("&");
+  for (var i = 0; i < parts.length; i++) {
+    if (!parts[i]) continue;
+    var eq = parts[i].indexOf("=");
+    var k = eq >= 0 ? parts[i].slice(0, eq) : parts[i];
+    var v = eq >= 0 ? parts[i].slice(eq + 1) : "";
+    try { k = decodeURIComponent(k.replace(/\+/g, " ")); v = decodeURIComponent(v.replace(/\+/g, " ")); } catch (e) {}
+    out[k] = v;
+  }
+  return out;
+}
+
+function szInRuleaf() {
+  if (typeof $argument === "undefined" || !$argument) return false;
+  var params = typeof $argument === "string" ? szParseQuery($argument) : $argument;
+  return !!(params && params.smzdmEnabled !== undefined && params.smzdmEnabled !== null && params.smzdmEnabled !== "");
+}
+
+function szStripSignPrefix(line) {
+  return String(line || "").replace(/^签到：/, "");
+}
+
+function szFinishNotify(inRuleaf, ok, title, subtitle, body, summary, detailLines) {
+  szSet(SZ_DIGEST, {
+    id: "smzdm",
+    name: SZ_NAME,
+    date: szLocalYmd(),
+    updatedAt: Date.now(),
+    ok: !!ok,
+    summary: String(summary || subtitle || ""),
+    lines: Array.isArray(detailLines) ? detailLines : []
+  });
+  if (!inRuleaf) {
+    $notification.post(title, subtitle, body);
+  }
 }
 
 function szStripTags(str) {
@@ -766,11 +815,14 @@ function szMain() {
     $done();
   }
 
+  var inRuleaf = szInRuleaf();
   var store = szLoadStore();
   var accounts = store.accounts;
 
   if (!accounts.length) {
-    $notification.post(SZ_NAME, "未获取到 Cookie", "请确认已启用插件脚本并开启 MitM，打开「什么值得买」App 进入我的或签到页面后再运行");
+    var noCookieBody = "请确认已启用插件脚本并开启 MitM，打开「什么值得买」App 进入我的或签到页面后再运行";
+    szFinishNotify(inRuleaf, false, SZ_NAME, "未获取到 Cookie", noCookieBody, "未获取到 Cookie，请打开什么值得买 App 获取", []);
+    console.log("[" + SZ_NAME + "] 未获取到 Cookie" + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
     finish();
     return;
   }
@@ -806,11 +858,13 @@ function szMain() {
         var only = results[0];
         var tag = szAccountLabel(only.acc, 0);
         if (only.res.expired) {
-          $notification.post(SZ_NAME + " · " + tag, "登录态校验失败", (only.res.errMsg || "登录凭证已过期") + "；请打开一次「什么值得买」App 进入我的页面刷新 Cookie");
+          var expBody = (only.res.errMsg || "登录凭证已过期") + "；请打开一次「什么值得买」App 进入我的页面刷新 Cookie";
+          szFinishNotify(inRuleaf, false, SZ_NAME + " · " + tag, "登录态校验失败", expBody, "[" + tag + "] 登录凭证已过期，请打开 App 刷新", []);
         } else {
-          $notification.post(SZ_NAME + " · " + tag, only.res.headline, only.res.lines.join("\n"));
+          var compactSingle = "[" + tag + "] " + only.res.lines.map(szStripSignPrefix).join("；");
+          szFinishNotify(inRuleaf, !only.res.signFailed, SZ_NAME + " · " + tag, only.res.headline, only.res.lines.join("\n"), compactSingle, []);
         }
-        console.log("[" + SZ_NAME + "] 完成 [" + tag + "] " + only.res.lines.join("；"));
+        console.log("[" + SZ_NAME + "] 完成 [" + tag + "] " + only.res.lines.join("；") + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
         szSet(SZ_STATE, Object.assign(szGet(SZ_STATE, {}) || {}, {
           lastRun: Date.now(),
           accountCount: 1,
@@ -823,22 +877,27 @@ function szMain() {
       var okCount = 0;
       var expCount = 0;
       var bodyLines = [];
+      var digestLines = [];
       for (var i = 0; i < results.length; i++) {
         var item = results[i];
         var label = szAccountLabel(item.acc, item.idx);
         if (item.res.expired) {
           expCount++;
-          bodyLines.push("[" + label + "] 登录凭证已过期，请打开什么值得买 App 刷新");
+          var expLine = "[" + label + "] 登录凭证已过期，请打开什么值得买 App 刷新";
+          bodyLines.push(expLine);
+          digestLines.push(expLine);
         } else {
           if (!item.res.signFailed) okCount++;
           bodyLines.push("[" + label + "] " + item.res.lines.join("；"));
+          digestLines.push("[" + label + "] " + item.res.lines.map(szStripSignPrefix).join("；"));
         }
       }
       var subtitle = expCount > 0
         ? ("完成 " + okCount + "/" + results.length + "（" + expCount + " 个凭证过期）")
         : ("完成 " + okCount + "/" + results.length + " 个账号");
-      $notification.post(SZ_NAME + " · 共 " + results.length + " 个账号", subtitle, bodyLines.join("\n"));
-      console.log("[" + SZ_NAME + "] 多账号完成：" + subtitle);
+      var allOk = expCount === 0 && okCount === results.length;
+      szFinishNotify(inRuleaf, allOk, SZ_NAME + " · 共 " + results.length + " 个账号", subtitle, bodyLines.join("\n"), subtitle, digestLines);
+      console.log("[" + SZ_NAME + "] 多账号完成：" + subtitle + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
       for (var k = 0; k < bodyLines.length; k++) {
         console.log("[" + SZ_NAME + "] " + bodyLines[k]);
       }
@@ -850,7 +909,9 @@ function szMain() {
       finish();
     });
   }).catch(function (e) {
-    $notification.post(SZ_NAME, "脚本异常", String((e && e.message) || e).slice(0, 100));
+    var errMsg = String((e && e.message) || e).slice(0, 100);
+    szFinishNotify(inRuleaf, false, SZ_NAME, "脚本异常", errMsg, "脚本异常：" + errMsg, []);
+    console.log("[" + SZ_NAME + "] 脚本异常：" + errMsg + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
     finish();
   });
 }
@@ -869,7 +930,8 @@ function szMain() {
         console.log("[" + SZ_NAME + "] 计划开始 " + new Date(now.getTime() + delay).toTimeString().slice(0, 8));
         setTimeout(function () {
           try { szMain(); } catch (e) {
-            $notification.post(SZ_NAME, "运行异常", String(e));
+            var errTxt = String(e);
+            szFinishNotify(szInRuleaf(), false, SZ_NAME, "运行异常", errTxt, "运行异常：" + errTxt.slice(0, 80), []);
             $done();
           }
         }, delay);
@@ -879,7 +941,11 @@ function szMain() {
     if (typeof $response !== "undefined" || (typeof $request !== "undefined" && $request)) {
       try { $done({}); } catch (e2) {}
     } else {
-      try { $notification.post(SZ_NAME, "运行异常", String(e)); $done(); } catch (e3) {}
+      try {
+        var topErr = String(e);
+        szFinishNotify(szInRuleaf(), false, SZ_NAME, "运行异常", topErr, "运行异常：" + topErr.slice(0, 80), []);
+        $done();
+      } catch (e3) {}
     }
   }
 })();

@@ -275,17 +275,18 @@ subscriptions:
     site = tmp_path / "docs" / "aggregate-data.js"
     report = run_build(config_path=cfg, site_data_path=site, repo_root=tmp_path)
     assert report["stats"]["enabled_services"] == 1
-    assert report["stats"]["scripts"] == 2
-    assert report["stats"]["cron"] == 1
+    assert report["stats"]["scripts"] == 3
+    assert report["stats"]["cron"] == 2
 
     agg_text = (tmp_path / "loon" / "ruleaf" / "ruleaf.plugin").read_text(encoding="utf-8")
     assert "#!icon = https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/ruleaf/ruleaf.png" in agg_text
     assert "alittleteaEnabled = switch,true,type=boolean,tag=1点点 · 启用服务" in agg_text
     assert "autoResign = switch,true,type=boolean,tag=1点点 · 使用已有次数补签" in agg_text
     assert "shareTask = switch,true,type=boolean,tag=1点点 · 分享积分任务" in agg_text
-    assert "{${autoResign}, ${shareTask}}" in agg_text
+    assert "{${autoResign}, ${shareTask}, ${alittleteaEnabled}}" in agg_text
     assert 'with enable=${alittleteaEnabled}, tag="1点点获取登录凭证", timeout=10, requires_body=true' in agg_text
-    assert 'with enable=${alittleteaEnabled}, tag="1点点签到", timeout=600' in agg_text
+    assert 'with enable=${alittleteaEnabled}, tag="1点点签到", timeout=480' in agg_text
+    assert 'cron "10 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/ruleaf/ruleaf.js", {${alittleteaEnabled}}) with tag="Ruleaf签到汇总", timeout=30' in agg_text
     assert "[MitM]\nhostname = crmapi.alittle-group.cn" in agg_text
 
     js_text = standalone_js.read_text(encoding="utf-8")
@@ -334,14 +335,15 @@ subscriptions:
     site = tmp_path / "docs" / "aggregate-data.js"
     report = run_build(config_path=cfg, site_data_path=site, repo_root=tmp_path)
     assert report["stats"]["enabled_services"] == 1
-    assert report["stats"]["scripts"] == 2
-    assert report["stats"]["cron"] == 1
+    assert report["stats"]["scripts"] == 3
+    assert report["stats"]["cron"] == 2
 
     agg_text = (tmp_path / "loon" / "ruleaf" / "ruleaf.plugin").read_text(encoding="utf-8")
     assert "suntoryEnabled = switch,true,type=boolean,tag=三得利 · 启用服务" in agg_text
     assert "collectTask" not in agg_text
     assert 'with enable=${suntoryEnabled}, tag="三得利获取登录凭证", timeout=10, requires_body=true' in agg_text
-    assert 'cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/suntory/suntory.js") with enable=${suntoryEnabled}, tag="三得利签到", timeout=600' in agg_text
+    assert 'cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/suntory/suntory.js", {${suntoryEnabled}}) with enable=${suntoryEnabled}, tag="三得利签到", timeout=480' in agg_text
+    assert 'cron "10 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/ruleaf/ruleaf.js", {${suntoryEnabled}}) with tag="Ruleaf签到汇总", timeout=30' in agg_text
     assert "[MitM]\nhostname = xiaodian.miyatech.com" in agg_text
 
     js_text = standalone_js.read_text(encoding="utf-8")
@@ -397,13 +399,14 @@ subscriptions:
     site = tmp_path / "docs" / "aggregate-data.js"
     report = run_build(config_path=cfg, site_data_path=site, repo_root=tmp_path)
     assert report["stats"]["enabled_services"] == 1
-    assert report["stats"]["scripts"] == 2
-    assert report["stats"]["cron"] == 1
+    assert report["stats"]["scripts"] == 3
+    assert report["stats"]["cron"] == 2
 
     agg_text = (tmp_path / "loon" / "ruleaf" / "ruleaf.plugin").read_text(encoding="utf-8")
     assert "smzdmEnabled = switch,true,type=boolean,tag=什么值得买 · 启用服务" in agg_text
     assert 'with enable=${smzdmEnabled}, tag="什么值得买获取登录凭证", timeout=10, requires_body=true' in agg_text
-    assert 'cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/smzdm/smzdm.js") with enable=${smzdmEnabled}, tag="什么值得买签到", timeout=600' in agg_text
+    assert 'cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/smzdm/smzdm.js", {${smzdmEnabled}}) with enable=${smzdmEnabled}, tag="什么值得买签到", timeout=480' in agg_text
+    assert 'cron "10 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/ruleaf/ruleaf.js", {${smzdmEnabled}}) with tag="Ruleaf签到汇总", timeout=30' in agg_text
     assert "[MitM]\nhostname = user-api.smzdm.com" in agg_text
 
     index_text = (REPO_ROOT / "docs" / "index.html").read_text(encoding="utf-8")
@@ -412,6 +415,141 @@ subscriptions:
             smzdm_desc = line[len("#!desc = "):].strip()
             assert f'summary: "{smzdm_desc}"' in index_text
             break
+
+
+def test_real_heybox_plugin_compatibility_in_isolated_temp_dir(tmp_path: Path) -> None:
+    """在临时目录中验证真实小黑盒独立插件的聚合兼容性（与仓库当前 subscriptions.yaml 解耦）。"""
+    standalone_plugin = REPO_ROOT / "loon" / "heybox" / "heybox.plugin"
+    standalone_js = REPO_ROOT / "loon" / "heybox" / "heybox.js"
+    standalone_icon = REPO_ROOT / "loon" / "heybox" / "heybox.jpg"
+    docs_icon = REPO_ROOT / "docs" / "assets" / "heybox.jpg"
+    assert standalone_plugin.is_file() and standalone_js.is_file()
+    assert standalone_icon.is_file() and docs_icon.is_file()
+    assert standalone_icon.read_bytes() == docs_icon.read_bytes()
+
+    (tmp_path / "loon" / "heybox").mkdir(parents=True)
+    (tmp_path / "loon" / "ruleaf").mkdir(parents=True)
+    (tmp_path / "config").mkdir()
+    (tmp_path / "docs").mkdir()
+    shutil.copyfile(standalone_plugin, tmp_path / "loon" / "heybox" / "heybox.plugin")
+    shutil.copyfile(REPO_ROOT / "loon" / "ruleaf" / "ruleaf.png", tmp_path / "loon" / "ruleaf" / "ruleaf.png")
+
+    cfg = tmp_path / "config" / "subscriptions.yaml"
+    cfg.write_text(
+        """version: 1
+aggregate:
+  id: ruleaf
+  name: Ruleaf
+  description: 自用广告过滤、界面精简及自动签到合集。
+  author: LineageLin
+  homepage: https://lineagelin.github.io/ruleaf/#rule/ruleaf
+  output: loon/ruleaf/ruleaf.plugin
+subscriptions:
+  - id: heybox
+    name: 小黑盒
+    source: loon/heybox/heybox.plugin
+    enabled: true
+    default_enabled: true
+    category: 签到
+    author: Cansiny0320
+    homepage: https://github.com/Cansiny0320/heybox-daily/blob/main/src/tasks.ts
+""",
+        encoding="utf-8",
+    )
+    site = tmp_path / "docs" / "aggregate-data.js"
+    report = run_build(config_path=cfg, site_data_path=site, repo_root=tmp_path)
+    assert report["stats"]["enabled_services"] == 1
+    assert report["stats"]["scripts"] == 3
+    assert report["stats"]["cron"] == 2
+
+    agg_text = (tmp_path / "loon" / "ruleaf" / "ruleaf.plugin").read_text(encoding="utf-8")
+    assert "heyboxEnabled = switch,true,type=boolean,tag=小黑盒 · 启用服务" in agg_text
+    assert 'with enable=${heyboxEnabled}, tag="小黑盒获取登录凭证", timeout=10' in agg_text
+    assert 'cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.js", {${heyboxEnabled}}) with enable=${heyboxEnabled}, tag="小黑盒签到", timeout=480' in agg_text
+    assert 'cron "10 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/ruleaf/ruleaf.js", {${heyboxEnabled}}) with tag="Ruleaf签到汇总", timeout=30' in agg_text
+    assert "[MitM]\nhostname = api.xiaoheihe.cn" in agg_text
+
+    index_text = (REPO_ROOT / "docs" / "index.html").read_text(encoding="utf-8")
+    for line in standalone_plugin.read_text(encoding="utf-8").splitlines():
+        if line.startswith("#!desc = "):
+            heybox_desc = line[len("#!desc = "):].strip()
+            assert f'summary: "{heybox_desc}"' in index_text
+            break
+
+
+def test_builtin_checkin_merged_notification_cron_excludes_remote_and_non_checkin(tmp_path: Path) -> None:
+    """仅本地内置签到插件注入合集开关并汇总至 00:10 推送，远程签到与非签到插件不受影响。"""
+    agg = AggregateMeta(
+        id="ruleaf",
+        name="Ruleaf",
+        description="测试",
+        author="T",
+        homepage="https://example.com",
+        icon="https://example.com/icon.png",
+        output="loon/ruleaf/ruleaf.plugin",
+    )
+
+    def _make_parsed(sub_id: str, name: str, category: str, source_type: str, content: str):
+        src = (
+            f"https://raw.githubusercontent.com/org/repo/main/{sub_id}.plugin"
+            if source_type == "remote"
+            else f"loon/{sub_id}/{sub_id}.plugin"
+        )
+        sub = SubscriptionItem(id=sub_id, name=name, source=src, category=category)
+        return parse_plugin(
+            FetchedPlugin(
+                subscription=sub,
+                source_type=source_type,
+                content=content,
+                sha256=compute_sha256(content),
+                resolved_source=src,
+                display_source=src,
+            )
+        )
+
+    p_local_a = _make_parsed(
+        "ck_a",
+        "签到甲",
+        "签到",
+        "local",
+        '#!name = A\n[Script]\ncron "0 0 * * *" then script("https://example.com/a.js") with tag="签到甲"\n',
+    )
+    p_local_b = _make_parsed(
+        "ck_b",
+        "签到乙",
+        "签到",
+        "local",
+        '#!name = B\n[Argument]\noptB = switch,true,type=boolean,tag=选项\n[Script]\ncron "0 0 * * *" then script("https://example.com/b.js", {${optB}}) with tag="签到乙"\n',
+    )
+    p_remote_ck = _make_parsed(
+        "rem_ck",
+        "远程签到",
+        "签到",
+        "remote",
+        '#!name = R\n[Script]\ncron "0 8 * * *" then script("https://example.com/r.js") with tag="远程签到"\n',
+    )
+    p_non_ck = _make_parsed(
+        "other_job",
+        "其他任务",
+        "工具",
+        "local",
+        '#!name = O\n[Script]\ncron "0 9 * * *" then script("https://example.com/o.js") with tag="其他定时"\n',
+    )
+
+    merged = merge_plugins([p_local_a, p_local_b, p_remote_ck, p_non_ck], [], agg, tmp_path)
+    validate_merged(merged)
+    text = render_plugin(merged)
+    validate_rendered_text(text)
+
+    assert 'cron "0 0 * * *" then script("https://example.com/a.js", {${ck_aEnabled}}) with enable=${ck_aEnabled}, tag="签到甲"' in text
+    assert 'cron "0 0 * * *" then script("https://example.com/b.js", {${optB}, ${ck_bEnabled}}) with enable=${ck_bEnabled}, tag="签到乙"' in text
+    assert 'cron "0 8 * * *" then script("https://example.com/r.js") with enable=${rem_ckEnabled}, tag="远程签到"' in text
+    assert 'cron "0 9 * * *" then script("https://example.com/o.js") with enable=${other_jobEnabled}, tag="其他任务 · 其他定时"' in text
+    assert (
+        'cron "10 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/ruleaf/ruleaf.js", '
+        '{${ck_aEnabled}, ${ck_bEnabled}}) with tag="Ruleaf签到汇总", timeout=30'
+    ) in text
+    assert text.count('cron "10 0 * * *"') == 1
 
 
 def test_github_actions_workflow_is_valid_single_job_auto_commit() -> None:
