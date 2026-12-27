@@ -20,7 +20,6 @@ shareTask = switch,true,type=boolean,tag=1点点 · 分享积分任务
 
 # 三得利
 suntoryEnabled = switch,true,type=boolean,tag=三得利 · 启用服务
-collectTask = switch,true,type=boolean,tag=三得利 · 收藏小程序积分任务
 
 [Script]
 # 1点点
@@ -29,7 +28,7 @@ cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/rulea
 
 # 三得利
 response if ${url} ~= /^https:\/\/xiaodian\.miyatech\.com\/api\/(user\/member\/info|user\/login\/wx-jc)/i then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/suntory/suntory.js") with enable=${suntoryEnabled}, tag="三得利获取登录凭证", timeout=10, requires_body=true
-cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/suntory/suntory.js", {${collectTask}}) with enable=${suntoryEnabled}, tag="三得利签到", timeout=600
+cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/suntory/suntory.js") with enable=${suntoryEnabled}, tag="三得利签到", timeout=600
 
 [MitM]
 hostname = crmapi.alittle-group.cn, xiaodian.miyatech.com

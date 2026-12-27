@@ -339,14 +339,13 @@ subscriptions:
 
     agg_text = (tmp_path / "loon" / "ruleaf" / "ruleaf.plugin").read_text(encoding="utf-8")
     assert "suntoryEnabled = switch,true,type=boolean,tag=三得利 · 启用服务" in agg_text
-    assert "collectTask = switch,true,type=boolean,tag=三得利 · 收藏小程序积分任务" in agg_text
-    assert "{${collectTask}}" in agg_text
+    assert "collectTask" not in agg_text
     assert 'with enable=${suntoryEnabled}, tag="三得利获取登录凭证", timeout=10, requires_body=true' in agg_text
-    assert 'with enable=${suntoryEnabled}, tag="三得利签到", timeout=600' in agg_text
+    assert 'cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/suntory/suntory.js") with enable=${suntoryEnabled}, tag="三得利签到", timeout=600' in agg_text
     assert "[MitM]\nhostname = xiaodian.miyatech.com" in agg_text
 
     js_text = standalone_js.read_text(encoding="utf-8")
-    assert "collectTask" in js_text
+    assert "collectTask" not in js_text
 
     index_text = (REPO_ROOT / "docs" / "index.html").read_text(encoding="utf-8")
     for line in standalone_plugin.read_text(encoding="utf-8").splitlines():

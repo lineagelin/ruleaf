@@ -38,40 +38,10 @@ function sdHeader(h, name) {
   return "";
 }
 
-function sdParseQuery(str) {
-  var out = {};
-  if (!str) return out;
-  var q = String(str);
-  var qi = q.indexOf("?");
-  if (qi >= 0) q = q.slice(qi + 1);
-  var hi = q.indexOf("#");
-  if (hi >= 0) q = q.slice(0, hi);
-  var parts = q.split("&");
-  for (var i = 0; i < parts.length; i++) {
-    if (!parts[i]) continue;
-    var eq = parts[i].indexOf("=");
-    var k = eq >= 0 ? parts[i].slice(0, eq) : parts[i];
-    var v = eq >= 0 ? parts[i].slice(eq + 1) : "";
-    try { k = decodeURIComponent(k.replace(/\+/g, " ")); v = decodeURIComponent(v.replace(/\+/g, " ")); } catch (e) {}
-    out[k] = v;
-  }
-  return out;
-}
-
-function sdArgs() {
-  var def = { collectTask: true };
-  if (typeof $argument === "undefined" || !$argument) return def;
-  var params = typeof $argument === "string" ? sdParseQuery($argument) : $argument;
-  Object.keys(def).forEach(function (key) {
-    var value = params[key];
-    if (value == null || value === "") return;
-    def[key] = value === true || value === "true";
-  });
-  return def;
-}
-
 function sdMaskPhone(m) {
-  m = String(m || "");
+  m = String(m || "").trim();
+  if (!m) return "";
+  if (m.indexOf("*") >= 0) return m;
   return m.length >= 7 ? m.slice(0, 3) + "****" + m.slice(-4) : "";
 }
 
@@ -419,24 +389,7 @@ function sdRunSign(auth, lines) {
   });
 }
 
-function sdRunCollect(auth, args, lines) {
-  if (!args.collectTask) return Promise.resolve();
-  return sdSleep(600).then(function () {
-    return sdFetchJson("POST", "/user/auth/user/collect/record/save", { sceneValue: "1104" }, auth, 12000);
-  }).then(function (cj) {
-    if (sdIsAuthError(cj)) return;
-    if (cj && String(cj.code) === "200") {
-      var toast = cj.data && (cj.data.integralToastText || cj.data.toastText || cj.data.desc);
-      lines.push(toast ? ("收藏任务：领取成功（" + toast + "）") : "收藏任务：已完成");
-    } else {
-      var msg = String((cj && (cj.msg || cj.message)) || "未完成");
-      if (/已收藏|已领取|已完成|重复|上限|次数/.test(msg)) lines.push("收藏任务：已领取");
-      else lines.push("收藏任务：" + msg);
-    }
-  });
-}
-
-function sdRunAccount(acc, args) {
+function sdRunAccount(acc) {
   var lines = [];
   var resolvedPhone = acc.phone || "";
   return sdGetProfile(acc).then(function (p0) {
@@ -464,8 +417,8 @@ function sdRunAccount(acc, args) {
           lines: ["登录凭证已过期，请打开小程序刷新"]
         };
       }
-      return sdRunCollect(acc, args, lines).then(function () {
-        return sdSleep(600).then(function () { return sdGetProfile(acc); });
+      return sdSleep(600).then(function () {
+        return sdGetProfile(acc);
       }).then(function (pf) {
         if (pf && pf.phone) resolvedPhone = pf.phone;
         var endScore = (pf && pf.ok && pf.score !== null) ? pf.score : null;
@@ -508,7 +461,6 @@ function sdMain() {
     $done();
   }
 
-  var args = sdArgs();
   var store = sdLoadStore();
   var accounts = store.accounts;
 
@@ -526,7 +478,7 @@ function sdMain() {
     chain = chain.then(function () {
       var wait = idx > 0 ? sdSleep(1500 + Math.floor(Math.random() * 1500)) : Promise.resolve();
       return wait.then(function () {
-        return sdRunAccount(acc, args);
+        return sdRunAccount(acc);
       }).then(function (r) {
         if (r.phone && r.phone !== acc.phone) {
           acc.phone = r.phone;
@@ -548,7 +500,7 @@ function sdMain() {
       } else {
         $notification.post(SD_NAME + " · " + tag, only.res.headline, only.res.lines.join("\n"));
       }
-      console.log("[" + SD_NAME + "] 完成 [" + tag + "] " + only.res.lines.join(" | ").slice(0, 300));
+      console.log("[" + SD_NAME + "] 完成 [" + tag + "] " + only.res.lines.join("；"));
       sdSet(SD_STATE, Object.assign(sdGet(SD_STATE, {}) || {}, {
         lastRun: Date.now(),
         accountCount: 1,
@@ -576,7 +528,10 @@ function sdMain() {
       ? ("完成 " + okCount + "/" + results.length + "（" + expCount + " 个凭证过期）")
       : ("完成 " + okCount + "/" + results.length + " 个账号");
     $notification.post(SD_NAME + " · 共 " + results.length + " 个账号", subtitle, bodyLines.join("\n"));
-    console.log("[" + SD_NAME + "] 多账号完成 " + subtitle + " | " + bodyLines.join(" | ").slice(0, 300));
+    console.log("[" + SD_NAME + "] 多账号完成：" + subtitle);
+    for (var k = 0; k < bodyLines.length; k++) {
+      console.log("[" + SD_NAME + "] " + bodyLines[k]);
+    }
     sdSet(SD_STATE, Object.assign(sdGet(SD_STATE, {}) || {}, {
       lastRun: Date.now(),
       accountCount: results.length,
