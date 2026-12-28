@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="loon/ruleaf/ruleaf.png" alt="Ruleaf" width="96">
+
 # Ruleaf
 
 **个人适配与维护的自用 Loon 插件合集**

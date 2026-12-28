@@ -1,4 +1,4 @@
-# Ruleaf
+# <img src="ruleaf.png" alt="" width="36" align="absmiddle"> Ruleaf
 
 [插件配置](ruleaf.plugin) · [订阅清单](../../config/subscriptions.yaml) · [构建脚本](../../scripts/build.py)
 
