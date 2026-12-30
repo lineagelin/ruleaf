@@ -3,6 +3,7 @@
  * 配合 ruleaf.plugin 使用。
  */
 var RF_NAME = "Ruleaf";
+var RF_TASK_NAME = "签到汇总";
 var RF_STATE = "ruleaf_checkin_digest_state_v1";
 var RF_KEY_PREFIX = "ruleaf_checkin_";
 var RF_KEY_SUFFIX = "_v1";
@@ -85,7 +86,7 @@ function rfResolveEnabledServices() {
 function rfMain() {
   var enabledIds = rfResolveEnabledServices();
   if (!enabledIds.length) {
-    console.log("[" + RF_NAME + "] 所有内置签到服务均已关闭，跳过汇总推送");
+    console.log("[" + RF_TASK_NAME + "] 所有内置签到服务均已关闭，跳过汇总推送");
     $done();
     return;
   }
@@ -94,6 +95,7 @@ function rfMain() {
   var okCount = 0;
   var issueCount = 0;
   var bodyLines = [];
+  var logLines = [];
 
   for (var i = 0; i < enabledIds.length; i++) {
     var id = enabledIds[i];
@@ -103,6 +105,7 @@ function rfMain() {
     if (!rec || rec.date !== today) {
       issueCount++;
       bodyLines.push("【" + name + "】今日尚未执行签到");
+      logLines.push("[" + name + "] 今日尚未执行签到");
       continue;
     }
 
@@ -110,26 +113,30 @@ function rfMain() {
     else issueCount++;
 
     if (Array.isArray(rec.lines) && rec.lines.length > 1) {
-      bodyLines.push("【" + name + "】" + (rec.summary || ("共 " + rec.lines.length + " 个账号")));
+      var multiSummary = rec.summary || ("共 " + rec.lines.length + " 个账号");
+      bodyLines.push("【" + name + "】" + multiSummary);
+      logLines.push("[" + name + "] " + multiSummary);
       for (var j = 0; j < rec.lines.length; j++) {
         var sub = String(rec.lines[j] || "").trim();
-        if (sub) bodyLines.push("· " + sub);
+        if (sub) {
+          bodyLines.push("· " + sub);
+          logLines.push("[" + name + "] " + sub);
+        }
       }
     } else {
       var single = String(rec.summary || (rec.lines && rec.lines[0]) || "执行完成").trim();
       bodyLines.push("【" + name + "】" + single);
+      logLines.push("[" + name + "] " + single);
     }
   }
 
-  var title = RF_NAME + " · 签到汇总";
-  var subtitle = issueCount === 0
-    ? ("完成 " + okCount + "/" + enabledIds.length + " 项服务")
-    : ("完成 " + okCount + "/" + enabledIds.length + " 项（" + issueCount + " 项需关注）");
+  var title = RF_NAME + " · " + RF_TASK_NAME;
+  var subtitle = "完成 " + okCount + "/" + enabledIds.length + " 项服务" + (issueCount > 0 ? " ⚠️" : "");
 
   $notification.post(title, subtitle, bodyLines.join("\n"));
-  console.log("[" + RF_NAME + "] 签到汇总（" + today + "）：" + subtitle);
-  for (var k = 0; k < bodyLines.length; k++) {
-    console.log("[" + RF_NAME + "] " + bodyLines[k]);
+  console.log("[" + RF_TASK_NAME + "] " + today + "：" + subtitle);
+  for (var k = 0; k < logLines.length; k++) {
+    console.log(logLines[k]);
   }
   rfSet(RF_STATE, {
     date: today,
@@ -148,8 +155,8 @@ function rfMain() {
   } catch (e) {
     var msg = String((e && e.message) || e).slice(0, 100);
     try {
-      $notification.post(RF_NAME + " · 签到汇总", "汇总脚本异常", msg);
-      console.log("[" + RF_NAME + "] 汇总脚本异常：" + msg);
+      $notification.post(RF_NAME + " · " + RF_TASK_NAME, "汇总脚本异常", msg);
+      console.log("[" + RF_TASK_NAME + "] 脚本异常：" + msg);
       $done();
     } catch (e2) {}
   }
