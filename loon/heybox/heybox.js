@@ -1554,45 +1554,56 @@ function hbFormatSignResult(resObj) {
   return parts.length ? ("签到：签到成功（" + parts.join("，") + "）") : "签到：签到成功";
 }
 
-function hbPollSignState(acc, attempt) {
-  var delays = [1500, 2500, 4000, 6000];
-  if (attempt >= delays.length) return Promise.resolve({ confirmed: false, stateObj: null });
-  return hbSleep(delays[attempt]).then(function () {
-    return hbNativeGet(acc, "/task/sign_v4/get_sign_state");
-  }).then(function (stRes) {
-    if (stRes && stRes.status === "ok" && hbSignedToday(stRes.result, Date.now())) {
-      return { confirmed: true, stateObj: stRes };
-    }
-    return hbPollSignState(acc, attempt + 1);
-  });
+function hbPollSignState(acc) {
+  // 保留前四次快速确认，凌晨入账慢时再查三次。请求耗时也计入等待窗口。
+  var delays = [1500, 2500, 4000, 6000, 10000, 15000, 21000];
+  var deadline = Date.now() + 60000;
+  function poll(attempt) {
+    var remaining = deadline - Date.now();
+    if (attempt >= delays.length || remaining <= 0) return Promise.resolve(null);
+    return hbSleep(Math.min(delays[attempt], remaining)).then(function () {
+      return hbNativeGet(acc, "/task/sign_v4/get_sign_state");
+    }).then(function (stRes) {
+      if (hbIsAuthError(stRes) || hbIsRiskError(stRes)) return stRes;
+      if (stRes && stRes.status === "ok" && hbSignedToday(stRes.result, Date.now())) return stRes;
+      return poll(attempt + 1);
+    });
+  }
+  return poll(0);
 }
 
 function hbRunAccount(acc) {
   var lines = [];
   var resolvedNick = String(acc.nickname || "").trim();
 
-  return hbWebGet(acc, "/task/list_v2/").then(function (task0) {
-    if (hbIsAuthError(task0)) {
+  function signBlock(response) {
+    if (hbIsAuthError(response)) {
       return {
         expired: true,
         signFailed: true,
-        errMsg: task0.msg || "登录凭证已过期",
+        errMsg: response.msg || "登录凭证已过期",
         nickname: resolvedNick,
         headline: "登录凭证已过期",
         lines: ["登录凭证已过期，请打开小黑盒 App 刷新"]
       };
     }
-    if (hbIsRiskError(task0)) {
+    if (hbIsRiskError(response)) {
       return {
         expired: false,
         signFailed: true,
-        errMsg: task0.msg || "触发安全验证或风控",
+        errMsg: response.msg || "触发安全验证或风控",
         nickname: resolvedNick,
         headline: "触发安全验证",
         lines: ["签到：触发安全验证或风控，请在 App 内手动完成"]
       };
     }
 
+    return null;
+  }
+
+  return hbWebGet(acc, "/task/list_v2/").then(function (task0) {
+    var blocked = signBlock(task0);
+    if (blocked) return blocked;
     var snap0 = hbParseTaskSnapshot(task0);
     if (snap0 && snap0.nickname) resolvedNick = snap0.nickname;
     var curSnap = snap0;
@@ -1608,26 +1619,8 @@ function hbRunAccount(acc) {
     }
 
     return hbNativeGet(acc, "/task/sign_v4/get_sign_state").then(function (st0) {
-      if (hbIsAuthError(st0)) {
-        return {
-          expired: true,
-          signFailed: true,
-          errMsg: st0.msg || "登录凭证已过期",
-          nickname: resolvedNick,
-          headline: "登录凭证已过期",
-          lines: ["登录凭证已过期，请打开小黑盒 App 刷新"]
-        };
-      }
-      if (hbIsRiskError(st0)) {
-        return {
-          expired: false,
-          signFailed: true,
-          errMsg: st0.msg || "触发安全验证或风控",
-          nickname: resolvedNick,
-          headline: "触发安全验证",
-          lines: ["签到：触发安全验证或风控，请在 App 内手动完成"]
-        };
-      }
+      var blocked = signBlock(st0);
+      if (blocked) return blocked;
 
       var alreadySigned = (st0 && st0.status === "ok" && hbSignedToday(st0.result, Date.now())) ||
         (snap0 && snap0.signTaskState === "finish");
@@ -1647,32 +1640,8 @@ function hbRunAccount(acc) {
         signPhasePromise = hbSleep(400 + Math.floor(Math.random() * 400)).then(function () {
           return hbNativeGet(acc, "/task/sign_v3/sign");
         }).then(function (sj) {
-          if (hbIsAuthError(sj)) {
-            return {
-              stop: true,
-              result: {
-                expired: true,
-                signFailed: true,
-                errMsg: sj.msg || "登录凭证已过期",
-                nickname: resolvedNick,
-                headline: "登录凭证已过期",
-                lines: ["登录凭证已过期，请打开小黑盒 App 刷新"]
-              }
-            };
-          }
-          if (hbIsRiskError(sj)) {
-            return {
-              stop: true,
-              result: {
-                expired: false,
-                signFailed: true,
-                errMsg: sj.msg || "触发安全验证或风控",
-                nickname: resolvedNick,
-                headline: "触发安全验证",
-                lines: ["签到：触发安全验证或风控，请在 App 内手动完成"]
-              }
-            };
-          }
+          var blocked = signBlock(sj);
+          if (blocked) return { stop: true, result: blocked };
 
           if (!sj || sj.status !== "ok") {
             var em = String((sj && (sj.msg || sj.status)) || "未知错误");
@@ -1702,10 +1671,12 @@ function hbRunAccount(acc) {
             lines.push(hbFormatSignResult(sj));
             return { stop: false, confirmed: true, didFreshSign: true, obsExp: rw0.exp, obsCoin: rw0.coin };
           }
-          return hbPollSignState(acc, 0).then(function (polled) {
-            if (polled.confirmed) {
-              lines.push(hbFormatSignResult(polled.stateObj));
-              var rw1 = hbExtractSignRewards(polled.stateObj);
+          return hbPollSignState(acc).then(function (polled) {
+            var blocked = signBlock(polled);
+            if (blocked) return { stop: true, result: blocked };
+            if (polled) {
+              lines.push(hbFormatSignResult(polled));
+              var rw1 = hbExtractSignRewards(polled);
               return {
                 stop: false,
                 confirmed: true,
@@ -1901,10 +1872,11 @@ function hbMain() {
     var isCap = typeof $request !== "undefined" && $request && $request.headers;
     if (isCap) hbCapture();
     else {
-      // 以设备本地午夜为起点。窗口外手动运行无需等待。
+      // 手动签到即使在午夜的定时窗口内也直接启动。
+      var manual = typeof $script !== "undefined" && $script && $script.name === HB_NAME + "手动签到";
       var now = new Date();
       var elapsed = now.getMinutes() * 60000 + now.getSeconds() * 1000 + now.getMilliseconds();
-      var remaining = now.getHours() === 0 ? 300000 - elapsed : 0;
+      var remaining = !manual && now.getHours() === 0 ? 300000 - elapsed : 0;
       var delay = remaining > 0 ? Math.floor(Math.random() * remaining) : 0;
       if (delay > 0) {
         console.log("[" + HB_NAME + "] 计划开始 " + new Date(now.getTime() + delay).toTimeString().slice(0, 8));

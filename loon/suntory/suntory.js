@@ -282,6 +282,13 @@ function sdCapture() {
 
     var store = sdLoadStore();
     var res = sdUpsertAccount(store.accounts, incoming);
+    // 登录响应可能只有新令牌和登录 ID。已有账号时，等会员资料确认归属再新增。
+    if (res.action === "added" && store.accounts.length &&
+        /\/user\/login\/wx-jc(?:[/?#]|$)/i.test($request.url || "")) {
+      console.log("[" + SD_NAME + "] 登录凭证尚未匹配已有账号，等待会员资料确认");
+      $done({});
+      return;
+    }
     var acc = res.accounts[res.index];
     var tag = sdAccountLabel(acc, res.index);
     var now = Date.now();
@@ -609,10 +616,11 @@ function sdMain() {
     var isCap = typeof $request !== "undefined" && $request && $request.headers;
     if (isCap) sdCapture();
     else {
-      // 以设备本地午夜为起点。窗口外手动运行无需等待。
+      // 手动签到即使在午夜的定时窗口内也直接启动。
+      var manual = typeof $script !== "undefined" && $script && $script.name === SD_NAME + "手动签到";
       var now = new Date();
       var elapsed = now.getMinutes() * 60000 + now.getSeconds() * 1000 + now.getMilliseconds();
-      var remaining = now.getHours() === 0 ? 300000 - elapsed : 0;
+      var remaining = !manual && now.getHours() === 0 ? 300000 - elapsed : 0;
       var delay = remaining > 0 ? Math.floor(Math.random() * remaining) : 0;
       if (delay > 0) {
         console.log("[" + SD_NAME + "] 计划开始 " + new Date(now.getTime() + delay).toTimeString().slice(0, 8));

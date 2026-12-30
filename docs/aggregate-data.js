@@ -33,7 +33,7 @@ window.RULEAF_AGGREGATE = {
       "hasSwitch": true,
       "controlLevel": "full",
       "features": [
-        "2 条脚本"
+        "3 条脚本"
       ]
     },
     {
@@ -47,7 +47,7 @@ window.RULEAF_AGGREGATE = {
       "hasSwitch": true,
       "controlLevel": "full",
       "features": [
-        "2 条脚本"
+        "3 条脚本"
       ]
     },
     {
@@ -61,7 +61,7 @@ window.RULEAF_AGGREGATE = {
       "hasSwitch": true,
       "controlLevel": "full",
       "features": [
-        "2 条脚本"
+        "3 条脚本"
       ]
     }
   ]

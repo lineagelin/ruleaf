@@ -275,10 +275,11 @@ subscriptions:
     site = tmp_path / "docs" / "aggregate-data.js"
     report = run_build(config_path=cfg, site_data_path=site, repo_root=tmp_path)
     assert report["stats"]["enabled_services"] == 1
-    assert report["stats"]["scripts"] == 3
+    assert report["stats"]["scripts"] == 4
     assert report["stats"]["cron"] == 2
 
     agg_text = (tmp_path / "loon" / "ruleaf" / "ruleaf.plugin").read_text(encoding="utf-8")
+    assert 'generic then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/alittletea/alittletea.js", {${autoResign}, ${shareTask}}) with enable=${alittleteaEnabled}, tag="1点点手动签到", img_url="https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/alittletea/alittletea.jpg", timeout=480' in agg_text
     assert "#!icon = https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/ruleaf/ruleaf.png" in agg_text
     assert "alittleteaEnabled = switch,true,type=boolean,tag=1点点 · 启用服务" in agg_text
     assert "autoResign = switch,true,type=boolean,tag=1点点 · 使用已有次数补签" in agg_text
@@ -335,10 +336,11 @@ subscriptions:
     site = tmp_path / "docs" / "aggregate-data.js"
     report = run_build(config_path=cfg, site_data_path=site, repo_root=tmp_path)
     assert report["stats"]["enabled_services"] == 1
-    assert report["stats"]["scripts"] == 3
+    assert report["stats"]["scripts"] == 4
     assert report["stats"]["cron"] == 2
 
     agg_text = (tmp_path / "loon" / "ruleaf" / "ruleaf.plugin").read_text(encoding="utf-8")
+    assert 'generic then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/suntory/suntory.js") with enable=${suntoryEnabled}, tag="三得利手动签到", img_url="https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/suntory/suntory.jpg", timeout=480' in agg_text
     assert "suntoryEnabled = switch,true,type=boolean,tag=三得利 · 启用服务" in agg_text
     assert "collectTask" not in agg_text
     assert 'with enable=${suntoryEnabled}, tag="三得利获取登录凭证", timeout=10, requires_body=true' in agg_text
@@ -399,10 +401,11 @@ subscriptions:
     site = tmp_path / "docs" / "aggregate-data.js"
     report = run_build(config_path=cfg, site_data_path=site, repo_root=tmp_path)
     assert report["stats"]["enabled_services"] == 1
-    assert report["stats"]["scripts"] == 3
+    assert report["stats"]["scripts"] == 4
     assert report["stats"]["cron"] == 2
 
     agg_text = (tmp_path / "loon" / "ruleaf" / "ruleaf.plugin").read_text(encoding="utf-8")
+    assert 'generic then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/smzdm/smzdm.js") with enable=${smzdmEnabled}, tag="什么值得买手动签到", img_url="https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/smzdm/smzdm.jpg", timeout=480' in agg_text
     assert "smzdmEnabled = switch,true,type=boolean,tag=什么值得买 · 启用服务" in agg_text
     assert 'with enable=${smzdmEnabled}, tag="什么值得买获取登录凭证", timeout=10, requires_body=true' in agg_text
     assert 'cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/smzdm/smzdm.js", {${smzdmEnabled}}) with enable=${smzdmEnabled}, tag="什么值得买签到", timeout=480' in agg_text
@@ -459,10 +462,11 @@ subscriptions:
     site = tmp_path / "docs" / "aggregate-data.js"
     report = run_build(config_path=cfg, site_data_path=site, repo_root=tmp_path)
     assert report["stats"]["enabled_services"] == 1
-    assert report["stats"]["scripts"] == 3
+    assert report["stats"]["scripts"] == 4
     assert report["stats"]["cron"] == 2
 
     agg_text = (tmp_path / "loon" / "ruleaf" / "ruleaf.plugin").read_text(encoding="utf-8")
+    assert 'generic then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.js") with enable=${heyboxEnabled}, tag="小黑盒手动签到", img_url="https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.jpg", timeout=540' in agg_text
     assert "heyboxEnabled = switch,true,type=boolean,tag=小黑盒 · 启用服务" in agg_text
     assert 'with enable=${heyboxEnabled}, tag="小黑盒获取登录凭证", timeout=10' in agg_text
     assert 'cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.js", {${heyboxEnabled}}) with enable=${heyboxEnabled}, tag="小黑盒签到", timeout=540' in agg_text
