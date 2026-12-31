@@ -237,6 +237,22 @@ subscriptions:
     assert site.read_bytes() == first_site
 
 
+@pytest.mark.parametrize("service_id", ["alittletea", "suntory", "smzdm", "heybox"])
+def test_manual_menu_icon_is_separate_from_plugin_icon(service_id: str) -> None:
+    folder = REPO_ROOT / "loon" / service_id
+    source = (folder / f"{service_id}.plugin").read_text(encoding="utf-8")
+    base = f"https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/{service_id}/{service_id}"
+    assert f"#!icon = {base}.jpg" in source.splitlines()
+    assert (folder / f"{service_id}.jpg").read_bytes() == (REPO_ROOT / "docs/assets" / f"{service_id}.jpg").read_bytes()
+    menu = next(line for line in source.splitlines() if line.startswith("generic then "))
+    assert f'img_url="{base}-menu.png"' in menu
+    # PNG 的 IHDR 应声明 512 × 512 像素及 RGBA 色彩类型。
+    png = (folder / f"{service_id}-menu.png").read_bytes()
+    assert png.startswith(b"\x89PNG\r\n\x1a\n")
+    assert int.from_bytes(png[16:20], "big") == int.from_bytes(png[20:24], "big") == 512
+    assert png[25] == 6
+
+
 def test_real_alittletea_plugin_compatibility_in_isolated_temp_dir(tmp_path: Path) -> None:
     """在临时目录中验证真实 1点点独立插件的聚合兼容性（与仓库当前 subscriptions.yaml 解耦）。"""
     standalone_plugin = REPO_ROOT / "loon" / "alittletea" / "alittletea.plugin"
@@ -279,7 +295,7 @@ subscriptions:
     assert report["stats"]["cron"] == 2
 
     agg_text = (tmp_path / "loon" / "ruleaf" / "ruleaf.plugin").read_text(encoding="utf-8")
-    assert 'generic then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/alittletea/alittletea.js", {${autoResign}, ${shareTask}}) with enable=${alittleteaEnabled}, tag="1点点手动签到", img_url="https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/alittletea/alittletea.jpg", timeout=480' in agg_text
+    assert 'generic then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/alittletea/alittletea.js", {${autoResign}, ${shareTask}}) with enable=${alittleteaEnabled}, tag="1点点手动签到", img_url="https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/alittletea/alittletea-menu.png", timeout=480' in agg_text
     assert "#!icon = https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/ruleaf/ruleaf.png" in agg_text
     assert "alittleteaEnabled = switch,true,type=boolean,tag=1点点 · 启用服务" in agg_text
     assert "autoResign = switch,true,type=boolean,tag=1点点 · 使用已有次数补签" in agg_text
@@ -340,7 +356,7 @@ subscriptions:
     assert report["stats"]["cron"] == 2
 
     agg_text = (tmp_path / "loon" / "ruleaf" / "ruleaf.plugin").read_text(encoding="utf-8")
-    assert 'generic then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/suntory/suntory.js") with enable=${suntoryEnabled}, tag="三得利手动签到", img_url="https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/suntory/suntory.jpg", timeout=480' in agg_text
+    assert 'generic then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/suntory/suntory.js") with enable=${suntoryEnabled}, tag="三得利手动签到", img_url="https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/suntory/suntory-menu.png", timeout=480' in agg_text
     assert "suntoryEnabled = switch,true,type=boolean,tag=三得利 · 启用服务" in agg_text
     assert "collectTask" not in agg_text
     assert 'with enable=${suntoryEnabled}, tag="三得利获取登录凭证", timeout=10, requires_body=true' in agg_text
@@ -405,7 +421,7 @@ subscriptions:
     assert report["stats"]["cron"] == 2
 
     agg_text = (tmp_path / "loon" / "ruleaf" / "ruleaf.plugin").read_text(encoding="utf-8")
-    assert 'generic then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/smzdm/smzdm.js") with enable=${smzdmEnabled}, tag="什么值得买手动签到", img_url="https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/smzdm/smzdm.jpg", timeout=480' in agg_text
+    assert 'generic then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/smzdm/smzdm.js") with enable=${smzdmEnabled}, tag="什么值得买手动签到", img_url="https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/smzdm/smzdm-menu.png", timeout=480' in agg_text
     assert "smzdmEnabled = switch,true,type=boolean,tag=什么值得买 · 启用服务" in agg_text
     assert 'with enable=${smzdmEnabled}, tag="什么值得买获取登录凭证", timeout=10, requires_body=true' in agg_text
     assert 'cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/smzdm/smzdm.js", {${smzdmEnabled}}) with enable=${smzdmEnabled}, tag="什么值得买签到", timeout=480' in agg_text
@@ -466,7 +482,7 @@ subscriptions:
     assert report["stats"]["cron"] == 2
 
     agg_text = (tmp_path / "loon" / "ruleaf" / "ruleaf.plugin").read_text(encoding="utf-8")
-    assert 'generic then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.js") with enable=${heyboxEnabled}, tag="小黑盒手动签到", img_url="https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.jpg", timeout=540' in agg_text
+    assert 'generic then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.js") with enable=${heyboxEnabled}, tag="小黑盒手动签到", img_url="https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox-menu.png", timeout=540' in agg_text
     assert "heyboxEnabled = switch,true,type=boolean,tag=小黑盒 · 启用服务" in agg_text
     assert 'with enable=${heyboxEnabled}, tag="小黑盒获取登录凭证", timeout=10' in agg_text
     assert 'cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.js", {${heyboxEnabled}}) with enable=${heyboxEnabled}, tag="小黑盒签到", timeout=540' in agg_text

@@ -8,7 +8,7 @@
 [Script]
 request if ${url} ~= /^https:\/\/api\.xiaoheihe\.cn\/.*([?&]heybox_id=\d+|\/(account|task)\/)/i then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.js") with tag="小黑盒获取登录凭证", timeout=10
 cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.js") with tag="小黑盒签到", timeout=540
-generic then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.js") with tag="小黑盒手动签到", img_url="https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.jpg", timeout=540
+generic then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.js") with tag="小黑盒手动签到", img_url="https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox-menu.png", timeout=540
 
 [MitM]
 hostname = api.xiaoheihe.cn

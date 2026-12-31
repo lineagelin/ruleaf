@@ -33,22 +33,22 @@ heyboxEnabled = switch,true,type=boolean,tag=小黑盒 · 启用服务
 # 1点点
 request if ${url} ~= /^https:\/\/crmapi\.alittle-group\.cn\//i then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/alittletea/alittletea.js") with enable=${alittleteaEnabled}, tag="1点点获取登录凭证", timeout=10, requires_body=true
 cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/alittletea/alittletea.js", {${autoResign}, ${shareTask}, ${alittleteaEnabled}}) with enable=${alittleteaEnabled}, tag="1点点签到", timeout=480
-generic then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/alittletea/alittletea.js", {${autoResign}, ${shareTask}}) with enable=${alittleteaEnabled}, tag="1点点手动签到", img_url="https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/alittletea/alittletea.jpg", timeout=480
+generic then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/alittletea/alittletea.js", {${autoResign}, ${shareTask}}) with enable=${alittleteaEnabled}, tag="1点点手动签到", img_url="https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/alittletea/alittletea-menu.png", timeout=480
 
 # 三得利
 response if ${url} ~= /^https:\/\/xiaodian\.miyatech\.com\/api\/(user\/member\/info|user\/login\/wx-jc)/i then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/suntory/suntory.js") with enable=${suntoryEnabled}, tag="三得利获取登录凭证", timeout=10, requires_body=true
 cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/suntory/suntory.js", {${suntoryEnabled}}) with enable=${suntoryEnabled}, tag="三得利签到", timeout=480
-generic then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/suntory/suntory.js") with enable=${suntoryEnabled}, tag="三得利手动签到", img_url="https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/suntory/suntory.jpg", timeout=480
+generic then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/suntory/suntory.js") with enable=${suntoryEnabled}, tag="三得利手动签到", img_url="https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/suntory/suntory-menu.png", timeout=480
 
 # 什么值得买
 response if ${url} ~= /^https:\/\/user-api\.smzdm\.com\/(vip|checkin(\/show_view_v2)?|task\/list_v2)(\?|$)/i then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/smzdm/smzdm.js") with enable=${smzdmEnabled}, tag="什么值得买获取登录凭证", timeout=10, requires_body=true
 cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/smzdm/smzdm.js", {${smzdmEnabled}}) with enable=${smzdmEnabled}, tag="什么值得买签到", timeout=480
-generic then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/smzdm/smzdm.js") with enable=${smzdmEnabled}, tag="什么值得买手动签到", img_url="https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/smzdm/smzdm.jpg", timeout=480
+generic then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/smzdm/smzdm.js") with enable=${smzdmEnabled}, tag="什么值得买手动签到", img_url="https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/smzdm/smzdm-menu.png", timeout=480
 
 # 小黑盒
 request if ${url} ~= /^https:\/\/api\.xiaoheihe\.cn\/.*([?&]heybox_id=\d+|\/(account|task)\/)/i then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.js") with enable=${heyboxEnabled}, tag="小黑盒获取登录凭证", timeout=10
 cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.js", {${heyboxEnabled}}) with enable=${heyboxEnabled}, tag="小黑盒签到", timeout=540
-generic then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.js") with enable=${heyboxEnabled}, tag="小黑盒手动签到", img_url="https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.jpg", timeout=540
+generic then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.js") with enable=${heyboxEnabled}, tag="小黑盒手动签到", img_url="https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox-menu.png", timeout=540
 
 # Ruleaf
 cron "10 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/ruleaf/ruleaf.js", {${alittleteaEnabled}, ${suntoryEnabled}, ${smzdmEnabled}, ${heyboxEnabled}}) with tag="Ruleaf签到汇总", timeout=30

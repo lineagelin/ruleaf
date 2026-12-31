@@ -157,7 +157,14 @@ function alArgs() {
   return def;
 }
 
-function alFinishNotify(inRuleaf, ok, title, subtitle, body, summary, detailLines) {
+var AL_MANUAL = typeof $script !== "undefined" && $script && $script.name === AL_NAME + "手动签到";
+
+function alDone(popup) {
+  if (popup) $done(popup);
+  else $done();
+}
+
+function alReport(inRuleaf, ok, title, subtitle, body, summary, detailLines) {
   alSet(AL_DIGEST, {
     id: "alittletea",
     name: AL_NAME,
@@ -167,9 +174,12 @@ function alFinishNotify(inRuleaf, ok, title, subtitle, body, summary, detailLine
     summary: String(summary || subtitle || ""),
     lines: Array.isArray(detailLines) ? detailLines : []
   });
-  if (!inRuleaf) {
-    $notification.post(title, subtitle, body);
+  if (AL_MANUAL) {
+    var firstLine = String(body || "").split("\n")[0].replace(/^签到：/, "");
+    var content = subtitle && subtitle !== firstLine ? [subtitle, body].filter(Boolean).join("\n") : body;
+    return { title: title, content: content || summary || "执行完成" };
   }
+  if (!inRuleaf) $notification.post(title, subtitle, body);
 }
 
 function alCompactDigest(phone, lines) {
@@ -538,10 +548,11 @@ function alRunTasks(c, args, parts, lines) {
 
 function alMain() {
   var finished = false;
+  var popup;
   function finish() {
     if (finished) return;
     finished = true;
-    $done();
+    alDone(popup);
   }
 
   var args = alArgs();
@@ -552,7 +563,7 @@ function alMain() {
 
   if (!auth.token && !(auth.openid && auth.unionid)) {
     var noCookieBody = "请确认已启用请求脚本并开启 MitM，打开「1点点 alittleTea+」小程序进入我的页面后再运行";
-    alFinishNotify(inRuleaf, false, AL_NAME, "未获取到 Cookie", noCookieBody, "未获取到 Cookie，请打开小程序获取", []);
+    popup = alReport(inRuleaf, false, AL_NAME, "未获取到 Cookie", noCookieBody, "未获取到 Cookie，请打开小程序获取", []);
     console.log("[" + AL_NAME + "] 未获取到 Cookie" + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
     finish();
     return;
@@ -564,7 +575,7 @@ function alMain() {
   pre.then(function (r) {
     if (!r.ok && !c.ctx.token) {
       var refMsg = r.errMsg || "请重新打开「1点点 alittleTea+」小程序更新 Cookie";
-      alFinishNotify(inRuleaf, false, AL_NAME, "Cookie 失效且刷新失败", refMsg, "Cookie 失效且刷新失败，请打开小程序更新", []);
+      popup = alReport(inRuleaf, false, AL_NAME, "Cookie 失效且刷新失败", refMsg, "Cookie 失效且刷新失败，请打开小程序更新", []);
       console.log("[" + AL_NAME + "] Cookie 失效且刷新失败：" + refMsg + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
       finish();
       return null;
@@ -572,13 +583,13 @@ function alMain() {
     return c.detail().then(function (d0) {
       if (!d0.ok) {
         var authMsg = d0.errMsg || "无效的token";
-        alFinishNotify(inRuleaf, false, AL_NAME, "登录态校验失败", authMsg + "；请打开一次「1点点 alittleTea+」小程序刷新 Cookie", "登录态校验失败（" + authMsg + "）", []);
+        popup = alReport(inRuleaf, false, AL_NAME, "登录态校验失败", authMsg + "；请打开一次「1点点 alittleTea+」小程序刷新 Cookie", "登录态校验失败（" + authMsg + "）", []);
         console.log("[" + AL_NAME + "] 登录态校验失败：" + authMsg + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
         finish();
         return null;
       }
       if (Number(c.ctx.auth.isMember) === 2) {
-        alFinishNotify(inRuleaf, false, AL_NAME, "非正式会员", "账号尚未开通1点点会员，请先在小程序完成入会", "账号尚未开通 1点点会员", []);
+        popup = alReport(inRuleaf, false, AL_NAME, "非正式会员", "账号尚未开通1点点会员，请先在小程序完成入会", "账号尚未开通 1点点会员", []);
         console.log("[" + AL_NAME + "] 非正式会员" + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
         finish();
         return null;
@@ -600,7 +611,7 @@ function alMain() {
         }
         var signOk = !/^签到：(状态查询失败|失败)/.test(lines[0] || "");
         var summary = alCompactDigest(phone, lines);
-        alFinishNotify(
+        popup = alReport(
           inRuleaf,
           signOk,
           AL_NAME + " · " + tag,
@@ -616,7 +627,7 @@ function alMain() {
     });
   }).catch(function (e) {
     var errMsg = String((e && e.message) || e).slice(0, 100);
-    alFinishNotify(inRuleaf, false, AL_NAME, "脚本异常", errMsg, "脚本异常：" + errMsg, []);
+    popup = alReport(inRuleaf, false, AL_NAME, "脚本异常", errMsg, "脚本异常：" + errMsg, []);
     console.log("[" + AL_NAME + "] 脚本异常：" + errMsg + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
     finish();
   });
@@ -628,18 +639,16 @@ function alMain() {
     if (isCap) alCapture();
     else {
       // 手动签到即使在午夜的定时窗口内也直接启动。
-      var manual = typeof $script !== "undefined" && $script && $script.name === AL_NAME + "手动签到";
       var now = new Date();
       var elapsed = now.getMinutes() * 60000 + now.getSeconds() * 1000 + now.getMilliseconds();
-      var remaining = !manual && now.getHours() === 0 ? 300000 - elapsed : 0;
+      var remaining = !AL_MANUAL && now.getHours() === 0 ? 300000 - elapsed : 0;
       var delay = remaining > 0 ? Math.floor(Math.random() * remaining) : 0;
       if (delay > 0) {
         console.log("[" + AL_NAME + "] 计划开始 " + new Date(now.getTime() + delay).toTimeString().slice(0, 8));
         setTimeout(function () {
           try { alMain(); } catch (e) {
             var errTxt = String(e);
-            alFinishNotify(alArgs().inRuleaf, false, AL_NAME, "运行异常", errTxt, "运行异常：" + errTxt.slice(0, 80), []);
-            $done();
+            alDone(alReport(alArgs().inRuleaf, false, AL_NAME, "运行异常", errTxt, "运行异常：" + errTxt.slice(0, 80), []));
           }
         }, delay);
       } else alMain();
@@ -650,8 +659,7 @@ function alMain() {
     } else {
       try {
         var topErr = String(e);
-        alFinishNotify(alArgs().inRuleaf, false, AL_NAME, "运行异常", topErr, "运行异常：" + topErr.slice(0, 80), []);
-        $done();
+        alDone(alReport(alArgs().inRuleaf, false, AL_NAME, "运行异常", topErr, "运行异常：" + topErr.slice(0, 80), []));
       } catch (e3) {}
     }
   }

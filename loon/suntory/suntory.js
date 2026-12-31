@@ -82,7 +82,14 @@ function sdStripSignPrefix(line) {
   return String(line || "").replace(/^签到：/, "");
 }
 
-function sdFinishNotify(inRuleaf, ok, title, subtitle, body, summary, detailLines) {
+var SD_MANUAL = typeof $script !== "undefined" && $script && $script.name === SD_NAME + "手动签到";
+
+function sdDone(popup) {
+  if (popup) $done(popup);
+  else $done();
+}
+
+function sdReport(inRuleaf, ok, title, subtitle, body, summary, detailLines) {
   sdSet(SD_DIGEST, {
     id: "suntory",
     name: SD_NAME,
@@ -92,9 +99,12 @@ function sdFinishNotify(inRuleaf, ok, title, subtitle, body, summary, detailLine
     summary: String(summary || subtitle || ""),
     lines: Array.isArray(detailLines) ? detailLines : []
   });
-  if (!inRuleaf) {
-    $notification.post(title, subtitle, body);
+  if (SD_MANUAL) {
+    var firstLine = String(body || "").split("\n")[0].replace(/^签到：/, "");
+    var content = subtitle && subtitle !== firstLine ? [subtitle, body].filter(Boolean).join("\n") : body;
+    return { title: title, content: content || summary || "执行完成" };
   }
+  if (!inRuleaf) $notification.post(title, subtitle, body);
 }
 
 function sdBareToken(raw) {
@@ -510,10 +520,11 @@ function sdRunAccount(acc) {
 
 function sdMain() {
   var finished = false;
+  var popup;
   function finish() {
     if (finished) return;
     finished = true;
-    $done();
+    sdDone(popup);
   }
 
   var inRuleaf = sdInRuleaf();
@@ -522,7 +533,7 @@ function sdMain() {
 
   if (!accounts.length) {
     var noCookieBody = "请确认已启用插件脚本并开启 MitM，打开微信「逢三得利吧」小程序进入我的页面后再运行";
-    sdFinishNotify(inRuleaf, false, SD_NAME, "未获取到 Cookie", noCookieBody, "未获取到 Cookie，请打开小程序获取", []);
+    popup = sdReport(inRuleaf, false, SD_NAME, "未获取到 Cookie", noCookieBody, "未获取到 Cookie，请打开小程序获取", []);
     console.log("[" + SD_NAME + "] 未获取到 Cookie" + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
     finish();
     return;
@@ -555,10 +566,10 @@ function sdMain() {
       var tag = sdAccountLabel(only.acc, 0);
       if (only.res.expired) {
         var expBody = (only.res.errMsg || "登录凭证已过期") + "；请打开一次「逢三得利吧」小程序刷新 Cookie";
-        sdFinishNotify(inRuleaf, false, SD_NAME + " · " + tag, "登录态校验失败", expBody, "[" + tag + "] 登录凭证已过期，请打开小程序刷新", []);
+        popup = sdReport(inRuleaf, false, SD_NAME + " · " + tag, "登录态校验失败", expBody, "[" + tag + "] 登录凭证已过期，请打开小程序刷新", []);
       } else {
         var compactSingle = "[" + tag + "] " + only.res.lines.map(sdStripSignPrefix).join("；");
-        sdFinishNotify(inRuleaf, !only.res.signFailed, SD_NAME + " · " + tag, only.res.headline, only.res.lines.join("\n"), compactSingle, []);
+        popup = sdReport(inRuleaf, !only.res.signFailed, SD_NAME + " · " + tag, only.res.headline, only.res.lines.join("\n"), compactSingle, []);
       }
       console.log("[" + SD_NAME + "] 完成 [" + tag + "] " + only.res.lines.join("；") + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
       sdSet(SD_STATE, Object.assign(sdGet(SD_STATE, {}) || {}, {
@@ -592,7 +603,7 @@ function sdMain() {
       ? ("完成 " + okCount + "/" + results.length + "（" + expCount + " 个凭证过期）")
       : ("完成 " + okCount + "/" + results.length + " 个账号");
     var allOk = expCount === 0 && okCount === results.length;
-    sdFinishNotify(inRuleaf, allOk, SD_NAME + " · 共 " + results.length + " 个账号", subtitle, bodyLines.join("\n"), subtitle, digestLines);
+    popup = sdReport(inRuleaf, allOk, SD_NAME + " · 共 " + results.length + " 个账号", subtitle, bodyLines.join("\n"), subtitle, digestLines);
     console.log("[" + SD_NAME + "] 多账号完成：" + subtitle + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
     for (var k = 0; k < bodyLines.length; k++) {
       console.log("[" + SD_NAME + "] " + bodyLines[k]);
@@ -605,7 +616,7 @@ function sdMain() {
     finish();
   }).catch(function (e) {
     var errMsg = String((e && e.message) || e).slice(0, 100);
-    sdFinishNotify(inRuleaf, false, SD_NAME, "脚本异常", errMsg, "脚本异常：" + errMsg, []);
+    popup = sdReport(inRuleaf, false, SD_NAME, "脚本异常", errMsg, "脚本异常：" + errMsg, []);
     console.log("[" + SD_NAME + "] 脚本异常：" + errMsg + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
     finish();
   });
@@ -617,18 +628,16 @@ function sdMain() {
     if (isCap) sdCapture();
     else {
       // 手动签到即使在午夜的定时窗口内也直接启动。
-      var manual = typeof $script !== "undefined" && $script && $script.name === SD_NAME + "手动签到";
       var now = new Date();
       var elapsed = now.getMinutes() * 60000 + now.getSeconds() * 1000 + now.getMilliseconds();
-      var remaining = !manual && now.getHours() === 0 ? 300000 - elapsed : 0;
+      var remaining = !SD_MANUAL && now.getHours() === 0 ? 300000 - elapsed : 0;
       var delay = remaining > 0 ? Math.floor(Math.random() * remaining) : 0;
       if (delay > 0) {
         console.log("[" + SD_NAME + "] 计划开始 " + new Date(now.getTime() + delay).toTimeString().slice(0, 8));
         setTimeout(function () {
           try { sdMain(); } catch (e) {
             var errTxt = String(e);
-            sdFinishNotify(sdInRuleaf(), false, SD_NAME, "运行异常", errTxt, "运行异常：" + errTxt.slice(0, 80), []);
-            $done();
+            sdDone(sdReport(sdInRuleaf(), false, SD_NAME, "运行异常", errTxt, "运行异常：" + errTxt.slice(0, 80), []));
           }
         }, delay);
       } else sdMain();
@@ -639,8 +648,7 @@ function sdMain() {
     } else {
       try {
         var topErr = String(e);
-        sdFinishNotify(sdInRuleaf(), false, SD_NAME, "运行异常", topErr, "运行异常：" + topErr.slice(0, 80), []);
-        $done();
+        sdDone(sdReport(sdInRuleaf(), false, SD_NAME, "运行异常", topErr, "运行异常：" + topErr.slice(0, 80), []));
       } catch (e3) {}
     }
   }

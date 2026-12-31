@@ -12,7 +12,7 @@ shareTask = switch,true,type=boolean,tag=分享积分任务
 [Script]
 request if ${url} ~= /^https:\/\/crmapi\.alittle-group\.cn\//i then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/alittletea/alittletea.js") with tag="1点点获取登录凭证", timeout=10, requires_body=true
 cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/alittletea/alittletea.js", {${autoResign}, ${shareTask}}) with tag="1点点签到", timeout=480
-generic then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/alittletea/alittletea.js", {${autoResign}, ${shareTask}}) with tag="1点点手动签到", img_url="https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/alittletea/alittletea.jpg", timeout=480
+generic then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/alittletea/alittletea.js", {${autoResign}, ${shareTask}}) with tag="1点点手动签到", img_url="https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/alittletea/alittletea-menu.png", timeout=480
 
 [MitM]
 hostname = crmapi.alittle-group.cn

@@ -770,7 +770,14 @@ function hbStripSignPrefix(line) {
   return String(line || "").replace(/^签到：/, "");
 }
 
-function hbFinishNotify(inRuleaf, ok, title, subtitle, body, summary, detailLines) {
+var HB_MANUAL = typeof $script !== "undefined" && $script && $script.name === HB_NAME + "手动签到";
+
+function hbDone(popup) {
+  if (popup) $done(popup);
+  else $done();
+}
+
+function hbReport(inRuleaf, ok, title, subtitle, body, summary, detailLines) {
   hbSet(HB_DIGEST, {
     id: "heybox",
     name: HB_NAME,
@@ -780,9 +787,12 @@ function hbFinishNotify(inRuleaf, ok, title, subtitle, body, summary, detailLine
     summary: String(summary || subtitle || ""),
     lines: Array.isArray(detailLines) ? detailLines : []
   });
-  if (!inRuleaf) {
-    $notification.post(title, subtitle, body);
+  if (HB_MANUAL) {
+    var firstLine = String(body || "").split("\n")[0].replace(/^签到：/, "");
+    var content = subtitle && subtitle !== firstLine ? [subtitle, body].filter(Boolean).join("\n") : body;
+    return { title: title, content: content || summary || "执行完成" };
   }
+  if (!inRuleaf) $notification.post(title, subtitle, body);
 }
 
 function hbLoadStore() {
@@ -1766,10 +1776,11 @@ function hbRunAccount(acc) {
 
 function hbMain() {
   var finished = false;
+  var popup;
   function finish() {
     if (finished) return;
     finished = true;
-    $done();
+    hbDone(popup);
   }
 
   var inRuleaf = hbInRuleaf();
@@ -1778,7 +1789,7 @@ function hbMain() {
 
   if (!accounts.length) {
     var noCookieBody = "请确认已启用插件脚本并开启 MitM，打开「小黑盒」App 进入首页或任务页面后再运行";
-    hbFinishNotify(inRuleaf, false, HB_NAME, "未获取到 Cookie", noCookieBody, "未获取到 Cookie，请打开小黑盒 App 获取", []);
+    popup = hbReport(inRuleaf, false, HB_NAME, "未获取到 Cookie", noCookieBody, "未获取到 Cookie，请打开小黑盒 App 获取", []);
     console.log("[" + HB_NAME + "] 未获取到 Cookie" + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
     finish();
     return;
@@ -1811,10 +1822,10 @@ function hbMain() {
       var tag = hbAccountLabel(only.acc, 0);
       if (only.res.expired) {
         var expBody = (only.res.errMsg || "登录凭证已过期") + "；请打开一次「小黑盒」App 刷新 Cookie";
-        hbFinishNotify(inRuleaf, false, HB_NAME + " · " + tag, "登录态校验失败", expBody, "[" + tag + "] 登录凭证已过期，请打开 App 刷新", []);
+        popup = hbReport(inRuleaf, false, HB_NAME + " · " + tag, "登录态校验失败", expBody, "[" + tag + "] 登录凭证已过期，请打开 App 刷新", []);
       } else {
         var compactSingle = "[" + tag + "] " + only.res.lines.map(hbStripSignPrefix).join("；");
-        hbFinishNotify(inRuleaf, !only.res.signFailed, HB_NAME + " · " + tag, only.res.headline, only.res.lines.join("\n"), compactSingle, []);
+        popup = hbReport(inRuleaf, !only.res.signFailed, HB_NAME + " · " + tag, only.res.headline, only.res.lines.join("\n"), compactSingle, []);
       }
       console.log("[" + HB_NAME + "] 完成 [" + tag + "] " + only.res.lines.join("；") + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
       hbSet(HB_STATE, Object.assign(hbGet(HB_STATE, {}) || {}, {
@@ -1848,7 +1859,7 @@ function hbMain() {
       ? ("完成 " + okCount + "/" + results.length + "（" + expCount + " 个凭证过期）")
       : ("完成 " + okCount + "/" + results.length + " 个账号");
     var allOk = expCount === 0 && okCount === results.length;
-    hbFinishNotify(inRuleaf, allOk, HB_NAME + " · 共 " + results.length + " 个账号", subtitle, bodyLines.join("\n"), subtitle, digestLines);
+    popup = hbReport(inRuleaf, allOk, HB_NAME + " · 共 " + results.length + " 个账号", subtitle, bodyLines.join("\n"), subtitle, digestLines);
     console.log("[" + HB_NAME + "] 多账号完成：" + subtitle + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
     for (var k = 0; k < bodyLines.length; k++) {
       console.log("[" + HB_NAME + "] " + bodyLines[k]);
@@ -1861,7 +1872,7 @@ function hbMain() {
     finish();
   }).catch(function (e) {
     var errMsg = String((e && e.message) || e).slice(0, 100);
-    hbFinishNotify(inRuleaf, false, HB_NAME, "脚本异常", errMsg, "脚本异常：" + errMsg, []);
+    popup = hbReport(inRuleaf, false, HB_NAME, "脚本异常", errMsg, "脚本异常：" + errMsg, []);
     console.log("[" + HB_NAME + "] 脚本异常：" + errMsg + (inRuleaf ? "（已记录至 Ruleaf 签到汇总）" : ""));
     finish();
   });
@@ -1873,18 +1884,16 @@ function hbMain() {
     if (isCap) hbCapture();
     else {
       // 手动签到即使在午夜的定时窗口内也直接启动。
-      var manual = typeof $script !== "undefined" && $script && $script.name === HB_NAME + "手动签到";
       var now = new Date();
       var elapsed = now.getMinutes() * 60000 + now.getSeconds() * 1000 + now.getMilliseconds();
-      var remaining = !manual && now.getHours() === 0 ? 300000 - elapsed : 0;
+      var remaining = !HB_MANUAL && now.getHours() === 0 ? 300000 - elapsed : 0;
       var delay = remaining > 0 ? Math.floor(Math.random() * remaining) : 0;
       if (delay > 0) {
         console.log("[" + HB_NAME + "] 计划开始 " + new Date(now.getTime() + delay).toTimeString().slice(0, 8));
         setTimeout(function () {
           try { hbMain(); } catch (e) {
             var errTxt = String(e);
-            hbFinishNotify(hbInRuleaf(), false, HB_NAME, "运行异常", errTxt, "运行异常：" + errTxt.slice(0, 80), []);
-            $done();
+            hbDone(hbReport(hbInRuleaf(), false, HB_NAME, "运行异常", errTxt, "运行异常：" + errTxt.slice(0, 80), []));
           }
         }, delay);
       } else hbMain();
@@ -1895,8 +1904,7 @@ function hbMain() {
     } else {
       try {
         var topErr = String(e);
-        hbFinishNotify(hbInRuleaf(), false, HB_NAME, "运行异常", topErr, "运行异常：" + topErr.slice(0, 80), []);
-        $done();
+        hbDone(hbReport(hbInRuleaf(), false, HB_NAME, "运行异常", topErr, "运行异常：" + topErr.slice(0, 80), []));
       } catch (e3) {}
     }
   }
