@@ -4,14 +4,16 @@
 
 适用于 **Loon ≥ 3.5.1 (983)**。
 
-> **注意**：`loon/ruleaf/ruleaf.plugin` 与 `docs/aggregate-data.js` 均由聚合工具根据 `config/subscriptions.yaml` 自动生成，请勿直接手动编辑。
+> `loon/ruleaf/ruleaf.plugin`、`loon/ruleaf/checkin-all.js` 和 `docs/aggregate-data.js` 均由聚合工具自动生成，请勿手动编辑。修改全部手动签到逻辑时，请编辑 `scripts/aggregator/checkin-all.template.js` 或各服务的源脚本。
 
 ## 使用方式
 
 - **独立插件**（如 [`loon/alittletea/`](../alittletea/)）：仍可按需单独安装与使用。
 - **合集插件**（`loon/ruleaf/ruleaf.plugin`）：通过单一清单 `config/subscriptions.yaml` 自动合并多个本地和远程 Loon 插件，保留各插件独立 JS 文件与执行逻辑。
 - **内置签到合并推送**：合集内的本地内置签到服务在每日 `00:00` 起随机执行签到后不单独弹窗，统一由 `loon/ruleaf/ruleaf.js` 于 `00:10` 合并推送单条汇总通知（已在设置中关闭开关的服务不会纳入汇总；单独安装独立插件时仍即时推送）。
-- **手动签到**：在 Loon 的通用脚本中选择「1点点手动签到」「三得利手动签到」「什么值得买手动签到」或「小黑盒手动签到」。每次只运行所选服务，使用现有账号和参数，完成后在弹窗中显示结果，不另发系统通知。手动入口跟随服务开关，运行结果更新该服务当天的记录，不会重发已推送的汇总。
+- **手动签到**　在 Loon 的「策略」中展开策略组，长按节点，选择「全部手动签到」即可同时运行已开启的签到服务。也可以单独选择 1点点、三得利、什么值得买或小黑盒。
+  - 每项服务沿用已有账号和设置。某项失败或超时时，其他服务会继续执行。所有结果在同一个弹窗中显示，不另发系统通知。
+  - 手动执行会更新当天的签到记录，保留原有定时任务，已推送的汇总不会重发。
 - **避免重复安装**：切勿同时启用合集与合集中已包含的独立插件，否则会导致脚本或定时任务重复触发。
 
 ### 当前包含的服务
@@ -36,7 +38,7 @@
 
 ### 方式一：直接修改 `subscriptions.yaml` 并推送（推荐）
 
-编辑 `config/subscriptions.yaml` 的 `subscriptions` 列表后直接推送至 `main`（或在 GitHub 网页端直接编辑提交），[GitHub Actions](../../.github/workflows/build-aggregate.yml) 会自动运行测试、重新生成 `loon/ruleaf/ruleaf.plugin` 与 `docs/aggregate-data.js`，并提交回 `main`（同时每天北京时间 06:00 定时拉取上游更新）：
+编辑 `config/subscriptions.yaml` 的 `subscriptions` 列表后推送至 `main`，[GitHub Actions](../../.github/workflows/build-aggregate.yml) 会运行测试，重新生成合集配置、全部手动签到脚本和网站服务列表，并将变更提交回 `main`。每天北京时间 06:00 也会定时拉取上游更新。
 
 ```yaml
   # 本地插件示例

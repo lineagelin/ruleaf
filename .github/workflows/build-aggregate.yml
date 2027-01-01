@@ -12,6 +12,7 @@ on:
       - "config/subscriptions.yaml"
       - "loon/**"
       - "!loon/ruleaf/ruleaf.plugin"
+      - "!loon/ruleaf/checkin-all.js"
       - "scripts/**"
       - "requirements.txt"
       - ".github/workflows/build-aggregate.yml"
@@ -84,10 +85,10 @@ jobs:
       - name: Commit updated aggregate plugin
         if: github.event_name != 'pull_request'
         run: |
-          if git status --porcelain -- loon/ruleaf/ruleaf.plugin docs/aggregate-data.js | grep -q .; then
+          if git status --porcelain -- loon/ruleaf/ruleaf.plugin loon/ruleaf/checkin-all.js docs/aggregate-data.js | grep -q .; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add loon/ruleaf/ruleaf.plugin docs/aggregate-data.js
+            git add loon/ruleaf/ruleaf.plugin loon/ruleaf/checkin-all.js docs/aggregate-data.js
             git commit -m "chore(ruleaf): update aggregate plugin"
             git pull --rebase origin main
             git push origin HEAD:main

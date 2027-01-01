@@ -20,6 +20,7 @@ REPO_ROOT = SCRIPT_DIR.parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+from aggregator.checkin import BUNDLE_NAME  # noqa: E402
 from aggregator.config import load_subscriptions_config  # noqa: E402
 from aggregator.fetcher import fetch_plugin, is_remote_source, sanitize_url  # noqa: E402
 from aggregator.merger import merge_plugins  # noqa: E402
@@ -137,6 +138,9 @@ def run_build(
     if check_only:
         print("[检查] 解析、合并与语法校验全部通过（--check 未修改文件）")
     else:
+        if merged.manual_checkin_js is not None:
+            if atomic_write_text(output_path.with_name(BUNDLE_NAME), merged.manual_checkin_js):
+                print(f"[签到] 已生成 {BUNDLE_NAME}")
         plugin_changed = atomic_write_text(output_path, rendered_plugin)
         if site_data_path is not None and str(site_data_path).strip():
             site_changed = atomic_write_text(site_data_path, site_js_content)

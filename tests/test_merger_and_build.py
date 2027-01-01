@@ -264,6 +264,7 @@ def test_real_alittletea_plugin_compatibility_in_isolated_temp_dir(tmp_path: Pat
     (tmp_path / "config").mkdir()
     (tmp_path / "docs").mkdir()
     shutil.copyfile(standalone_plugin, tmp_path / "loon" / "alittletea" / "alittletea.plugin")
+    shutil.copyfile(standalone_js, tmp_path / "loon" / "alittletea" / "alittletea.js")
     shutil.copyfile(REPO_ROOT / "loon" / "ruleaf" / "ruleaf.png", tmp_path / "loon" / "ruleaf" / "ruleaf.png")
 
     cfg = tmp_path / "config" / "subscriptions.yaml"
@@ -291,7 +292,7 @@ subscriptions:
     site = tmp_path / "docs" / "aggregate-data.js"
     report = run_build(config_path=cfg, site_data_path=site, repo_root=tmp_path)
     assert report["stats"]["enabled_services"] == 1
-    assert report["stats"]["scripts"] == 4
+    assert report["stats"]["scripts"] == 5
     assert report["stats"]["cron"] == 2
 
     agg_text = (tmp_path / "loon" / "ruleaf" / "ruleaf.plugin").read_text(encoding="utf-8")
@@ -325,6 +326,7 @@ def test_real_suntory_plugin_compatibility_in_isolated_temp_dir(tmp_path: Path) 
     (tmp_path / "config").mkdir()
     (tmp_path / "docs").mkdir()
     shutil.copyfile(standalone_plugin, tmp_path / "loon" / "suntory" / "suntory.plugin")
+    shutil.copyfile(standalone_js, tmp_path / "loon" / "suntory" / "suntory.js")
     shutil.copyfile(REPO_ROOT / "loon" / "ruleaf" / "ruleaf.png", tmp_path / "loon" / "ruleaf" / "ruleaf.png")
 
     cfg = tmp_path / "config" / "subscriptions.yaml"
@@ -352,7 +354,7 @@ subscriptions:
     site = tmp_path / "docs" / "aggregate-data.js"
     report = run_build(config_path=cfg, site_data_path=site, repo_root=tmp_path)
     assert report["stats"]["enabled_services"] == 1
-    assert report["stats"]["scripts"] == 4
+    assert report["stats"]["scripts"] == 5
     assert report["stats"]["cron"] == 2
 
     agg_text = (tmp_path / "loon" / "ruleaf" / "ruleaf.plugin").read_text(encoding="utf-8")
@@ -390,6 +392,7 @@ def test_real_smzdm_plugin_compatibility_in_isolated_temp_dir(tmp_path: Path) ->
     (tmp_path / "config").mkdir()
     (tmp_path / "docs").mkdir()
     shutil.copyfile(standalone_plugin, tmp_path / "loon" / "smzdm" / "smzdm.plugin")
+    shutil.copyfile(standalone_js, tmp_path / "loon" / "smzdm" / "smzdm.js")
     shutil.copyfile(REPO_ROOT / "loon" / "ruleaf" / "ruleaf.png", tmp_path / "loon" / "ruleaf" / "ruleaf.png")
 
     cfg = tmp_path / "config" / "subscriptions.yaml"
@@ -417,7 +420,7 @@ subscriptions:
     site = tmp_path / "docs" / "aggregate-data.js"
     report = run_build(config_path=cfg, site_data_path=site, repo_root=tmp_path)
     assert report["stats"]["enabled_services"] == 1
-    assert report["stats"]["scripts"] == 4
+    assert report["stats"]["scripts"] == 5
     assert report["stats"]["cron"] == 2
 
     agg_text = (tmp_path / "loon" / "ruleaf" / "ruleaf.plugin").read_text(encoding="utf-8")
@@ -451,6 +454,7 @@ def test_real_heybox_plugin_compatibility_in_isolated_temp_dir(tmp_path: Path) -
     (tmp_path / "config").mkdir()
     (tmp_path / "docs").mkdir()
     shutil.copyfile(standalone_plugin, tmp_path / "loon" / "heybox" / "heybox.plugin")
+    shutil.copyfile(standalone_js, tmp_path / "loon" / "heybox" / "heybox.js")
     shutil.copyfile(REPO_ROOT / "loon" / "ruleaf" / "ruleaf.png", tmp_path / "loon" / "ruleaf" / "ruleaf.png")
 
     cfg = tmp_path / "config" / "subscriptions.yaml"
@@ -478,7 +482,7 @@ subscriptions:
     site = tmp_path / "docs" / "aggregate-data.js"
     report = run_build(config_path=cfg, site_data_path=site, repo_root=tmp_path)
     assert report["stats"]["enabled_services"] == 1
-    assert report["stats"]["scripts"] == 4
+    assert report["stats"]["scripts"] == 5
     assert report["stats"]["cron"] == 2
 
     agg_text = (tmp_path / "loon" / "ruleaf" / "ruleaf.plugin").read_text(encoding="utf-8")
@@ -570,6 +574,42 @@ def test_builtin_checkin_merged_notification_cron_excludes_remote_and_non_checki
         '{${ck_aEnabled}, ${ck_bEnabled}}) with tag="Ruleaf签到汇总", timeout=30'
     ) in text
     assert text.count('cron "10 0 * * *"') == 1
+    assert "全部手动签到" not in text
+    assert merged.manual_checkin_js is None
+
+
+def test_manual_bundle_follows_subscription_order_and_parameters(tmp_path: Path) -> None:
+    config = {
+        "version": 1,
+        "aggregate": {"id": "ruleaf", "name": "Ruleaf", "description": "签到测试", "author": "Tester",
+                      "homepage": "https://example.com", "output": "loon/ruleaf/ruleaf.plugin"},
+        "subscriptions": [
+            {"id": key, "name": name, "category": "签到", "enabled": key != "heybox",
+             "source": f"loon/{key}/{key}.plugin"}
+            for key, name in [("suntory", "三得利"), ("heybox", "小黑盒"), ("alittletea", "1点点")]
+        ],
+    }
+    for key in ("suntory", "alittletea"):
+        shutil.copytree(REPO_ROOT / "loon" / key, tmp_path / "loon" / key)
+    dest = tmp_path / "loon" / "ruleaf"
+    dest.mkdir()
+    shutil.copyfile(REPO_ROOT / "loon/ruleaf/ruleaf.png", dest / "ruleaf.png")
+    cfg = tmp_path / "subscriptions.yaml"
+    cfg.write_text(yaml.safe_dump(config, allow_unicode=True), encoding="utf-8")
+    bundle = dest / "checkin-all.js"
+    run_build(config_path=cfg, site_data_path=None, repo_root=tmp_path, check_only=True)
+    assert not bundle.exists()
+    run_build(config_path=cfg, site_data_path=None, repo_root=tmp_path)
+    lines = (dest / "ruleaf.plugin").read_text(encoding="utf-8").splitlines()
+    entry, = [line for line in lines if 'tag="全部手动签到"' in line]
+    assert '/checkin-all.js", {${suntoryEnabled}, ${alittleteaEnabled}, ${autoResign}, ${shareTask}})' in entry
+    assert '/ruleaf.png", timeout=495' in entry
+    source = bundle.read_text(encoding="utf-8")
+    assert source.count("register({") == 2
+    assert source.index('"id": "suntory"') < source.index('"id": "alittletea"')
+    assert '"id": "heybox"' not in source
+    run_build(config_path=cfg, site_data_path=None, repo_root=tmp_path)
+    assert bundle.read_text(encoding="utf-8") == source
 
 
 def test_github_actions_workflow_is_valid_single_job_auto_commit() -> None:
@@ -580,3 +620,4 @@ def test_github_actions_workflow_is_valid_single_job_auto_commit() -> None:
     triggers = wf.get("on") or wf[True]
     assert "config/subscriptions.yaml" in triggers["push"]["paths"]
     assert "!loon/ruleaf/ruleaf.plugin" in triggers["push"]["paths"]
+    assert "!loon/ruleaf/checkin-all.js" in triggers["push"]["paths"]

@@ -51,6 +51,7 @@ cron "0 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/rulea
 generic then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox.js") with enable=${heyboxEnabled}, tag="小黑盒手动签到", img_url="https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/heybox/heybox-menu.png", timeout=540
 
 # Ruleaf
+generic then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/ruleaf/checkin-all.js", {${alittleteaEnabled}, ${autoResign}, ${shareTask}, ${suntoryEnabled}, ${smzdmEnabled}, ${heyboxEnabled}}) with tag="全部手动签到", img_url="https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/ruleaf/ruleaf.png", timeout=555
 cron "10 0 * * *" then script("https://raw.githubusercontent.com/lineagelin/ruleaf/main/loon/ruleaf/ruleaf.js", {${alittleteaEnabled}, ${suntoryEnabled}, ${smzdmEnabled}, ${heyboxEnabled}}) with tag="Ruleaf签到汇总", timeout=30
 
 [MitM]

@@ -8,6 +8,7 @@ import urllib.parse
 from pathlib import Path
 
 from .arguments import resolve_arguments
+from .checkin import add_manual_checkin
 from .fetcher import is_remote_source, sanitize_url
 from .lexer import scan_loon_segments
 from .models import (
@@ -697,6 +698,7 @@ def merge_plugins(
         )
 
     if builtin_checkin_switches:
+        add_manual_checkin(merged, builtin_checkin_switches, repo_root)
         summary_script_url = f"{aggregate.repo_raw_base.rstrip('/')}/loon/{aggregate.id}/{aggregate.id}.js"
         summary_obj_raw = "{" + ", ".join(f"${{{sw}}}" for sw in builtin_checkin_switches) + "}"
         merged.scripts.append(

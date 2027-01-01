@@ -293,3 +293,4 @@ class MergedPlugin:
     uncontrollable_services: list[str] = field(default_factory=list)
     deduped_rules_count: int = 0
     deduped_mitm_count: int = 0
+    manual_checkin_js: str | None = None
